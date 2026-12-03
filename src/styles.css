@@ -797,3 +797,37 @@ textarea.textin { font-family: var(--body); }
 /* ---------- cloud ---------- */
 .steps { margin: 0; padding-left: 20px; font-size: 13.5px; }
 .steps li { margin-bottom: 6px; }
+
+/* ---------- muscle map ---------- */
+.bodymap { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 14px 8px 8px; }
+.bodymap figure { margin: 0; text-align: center; }
+.bodymap svg { width: 100%; max-height: 300px; display: block; }
+.bodymap figcaption { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint, var(--muted)); margin-top: 4px; }
+.heat-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.heat-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.heat-legend i { width: 12px; height: 12px; border-radius: 4px; border: 1px solid var(--line); }
+.volrow { display: grid; grid-template-columns: 92px 1fr 36px; align-items: center; gap: 10px; width: 100%; padding: 8px 0; text-align: left; }
+.volrow + .volrow { border-top: 1px solid var(--line); }
+.volrow .nm { font-size: 14px; }
+.volrow.on .nm { color: var(--accent-hi); font-weight: 600; }
+.volrow .track { position: relative; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.05); overflow: hidden; }
+.volrow .sweet { position: absolute; top: 0; bottom: 0; background: rgba(167,139,250,0.12); }
+.volrow .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; }
+.volrow .val { text-align: right; font-size: 13px; font-family: var(--mono); }
+.volbars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 10px; }
+.volbars .col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-family: var(--mono); }
+.volbars .bar { position: relative; width: 100%; height: 90px; display: flex; align-items: flex-end; justify-content: center; }
+.volbars .band { position: absolute; left: 0; right: 0; background: rgba(167,139,250,0.08); border-top: 1px dashed var(--line-hi); border-bottom: 1px dashed var(--line-hi); }
+.volbars i { position: relative; width: 60%; min-height: 2px; border-radius: 6px 6px 2px 2px; }
+
+/* ---------- report card ---------- */
+.reports { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.report .stats { grid-template-columns: 1fr 1fr; }
+.gainrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.gainrow + .gainrow { border-top: 1px solid var(--line); }
+.gainrow .nm { display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; font-weight: 600; }
+.gainrow .nm .faint { font-family: var(--mono); font-size: 11.5px; font-weight: 400; }
+.gainrow .pct { font-family: var(--mono); font-size: 15px; color: var(--muted); }
+.gainrow .pct.up { color: var(--accent-hi); text-shadow: 0 0 14px var(--glow); }
+.gainrow .pct.down { color: var(--warn); }
+.compare figure .eyebrow { font-size: 10px; }

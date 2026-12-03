@@ -223,3 +223,50 @@ describe('program editor', () => {
     setPlanState(EMPTY_PLAN);
   });
 });
+
+import { GROUPS, musclesFor, volume } from './muscles';
+import { buildReport } from './report';
+
+describe('muscle volume', () => {
+  it('maps every program exercise to at least one muscle group', () => {
+    const missing = PROGRAM.flatMap((w) => w.workouts.flatMap((wo) => wo.exercises))
+      .filter((e) => musclesFor(e.id, e.name).primary.length === 0).map((e) => e.id);
+    expect([...new Set(missing)]).toEqual([]);
+  });
+  it('maps key lifts sensibly and guesses for custom names', () => {
+    expect(musclesFor('bench-press', 'Bench Press')).toEqual({ primary: ['chest'], secondary: ['shoulders', 'triceps'] });
+    expect(musclesFor('squat', 'Squat').primary).toEqual(['quads']);
+    expect(musclesFor('lat-pulldown', 'Lat Pulldown').secondary).toContain('biceps');
+    expect(musclesFor('machine-dip', 'Machine Dip').primary).toEqual(['chest', 'triceps']);
+    expect(musclesFor('face-pull', 'Face Pull').primary).toEqual(['shoulders']);
+    expect(musclesFor('bulgarian-split-squat', 'Bulgarian Split Squat').primary).toEqual(['quads', 'glutes']);
+  });
+  it('counts 1 set for the main muscle and half for helpers, skipping skipped workouts', () => {
+    const v = volume([
+      mk({ sets: [set({}), set({ set: 2 })] }),
+      mk({ id: 2, skipped: true, sets: [set({})] }),
+    ]);
+    expect(v.chest).toBe(2);
+    expect(v.triceps).toBe(1);
+    expect(GROUPS.length).toBe(12);
+  });
+});
+
+describe('report card', () => {
+  it('summarizes a round: workouts, strength change and weight trend', () => {
+    const d = 864e5, t0 = Date.UTC(2026, 0, 5);
+    const sessions = [
+      mk({ id: 1, round: 1, startedAt: t0, finishedAt: t0 + 3e6, cardioSeconds: 1200, sets: [set({ weight: 185, reps: 10 })] }),
+      mk({ id: 2, round: 1, workout: 2, startedAt: t0 + 20 * d, finishedAt: t0 + 20 * d + 3e6, sets: [set({ weight: 205, reps: 10 })] }),
+      mk({ id: 3, round: 1, workout: 3, startedAt: t0 + 21 * d, finishedAt: t0 + 21 * d, skipped: true }),
+      mk({ id: 4, round: 2, startedAt: t0 + 50 * d, finishedAt: t0 + 50 * d + 1 }),
+    ];
+    const body = [{ at: t0 - d, weight: 200 }, { at: t0 + 10 * d, weight: 196 }, { at: t0 + 20 * d, weight: 194 }];
+    const r = buildReport(1, sessions, body, [])!;
+    expect(r).toMatchObject({ trained: 2, skipped: 1, planned: 36, cardioMin: 20, improved: 1, compared: 1 });
+    expect(r.gains[0].pct).toBeCloseTo(((205 - 185) / 185) * 100, 1);
+    expect(r.weight!.from).toBe(200);
+    expect(r.weight!.to).toBeLessThan(200);
+    expect(buildReport(3, sessions, body, [])).toBeNull();
+  });
+});

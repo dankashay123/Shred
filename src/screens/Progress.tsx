@@ -7,6 +7,8 @@ import { shareCard } from '../lib/shareCard';
 import { prsIn } from '../lib/logic';
 import { effortLabel } from '../components/Effort';
 import { Body } from './Body';
+import { Muscles } from './Muscles';
+import { roundsWithData } from '../lib/report';
 import { Calendar } from './Calendar';
 import { Icon } from '../components/Icon';
 import { SetEditor, removeSet } from '../components/SetEditor';
@@ -35,9 +37,9 @@ function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: n
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-type View = 'lifts' | 'body' | 'calendar';
+type View = 'lifts' | 'muscles' | 'body' | 'calendar';
 
-export function Progress({ sessions, settings, canReopen, onReopen }: { sessions: Session[]; settings: Settings; canReopen: boolean; onReopen: (id: number) => void }) {
+export function Progress({ sessions, settings, canReopen, onReopen, onReport }: { sessions: Session[]; settings: Settings; canReopen: boolean; onReopen: (id: number) => void; onReport: (round: number) => void }) {
   const round = settings.round;
   const [view, setView] = useState<View>(() => {
     try { return (localStorage.getItem('shred:progressView') as View) || 'lifts'; } catch { return 'lifts'; }
@@ -83,11 +85,12 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
       <div className="topline"><h1 className="h1">Progress</h1></div>
 
       <div className="seg" style={{ marginBottom: 16 }}>
-        {(['lifts', 'body', 'calendar'] as View[]).map((v) => (
+        {(['lifts', 'muscles', 'body', 'calendar'] as View[]).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => pickView(v)}>{v}</button>
         ))}
       </div>
 
+      {view === 'muscles' && <Muscles sessions={sessions} round={round} />}
       {view === 'body' && <Body sessions={sessions} settings={settings} />}
       {view === 'calendar' && <Calendar sessions={sessions} round={round} track={settings.track} />}
       {view === 'lifts' && (<>
@@ -98,6 +101,16 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
+
+      {roundsWithData(sessions).length > 0 && (
+        <div className="reports">
+          {roundsWithData(sessions).map((r) => (
+            <button key={r} className="chip accent" onClick={() => onReport(r)}>
+              <Icon name="trophy" size={14} /> Round {r} report{r === round ? ' · so far' : ''}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="h2">Strength · tap for records</div>
       {exercises.length === 0 ? (
