@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   share: 'M12 3v12M8 7l4-4 4 4M5 12v8h14v-8',
   fork: 'M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5V13H17',
   info: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 16v-5M12 8h.01',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
   trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3',
 };
 

@@ -63,7 +63,14 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(midReps);
+  const prefill = useRef<{ weight: number; reps: number } | null>(null);
   useEffect(() => {
+    if (prefill.current) {
+      setWeight(prefill.current.weight);
+      setReps(prefill.current.reps);
+      prefill.current = null;
+      return;
+    }
     const last = logged[logged.length - 1];
     setWeight(last?.weight ?? suggestion?.weight ?? 0);
     setReps(midReps);
@@ -148,6 +155,25 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: d.weight, reps: d.reps, stages, at: Date.now() });
   }
 
+  /**
+   * Restart set: throw away the set you just logged (or the dropset in progress)
+   * and go back to it with the same weight and reps filled in. Any running timer is cancelled.
+   */
+  async function restartSet() {
+    if (session.timer) finishing.current = session.timer.endsAt;
+    if (session.drop) {
+      setWeight(session.drop.weight);
+      setReps(session.drop.reps);
+      await update({ drop: null, timer: null });
+      return;
+    }
+    const last = session.sets[session.sets.length - 1];
+    if (!last) return;
+    prefill.current = { weight: last.weight, reps: last.reps };
+    const idx = exercises.findIndex((e) => e.id === last.exerciseId);
+    await update({ sets: session.sets.slice(0, -1), cursor: idx >= 0 ? idx : session.cursor, timer: null, drop: null });
+  }
+
   async function finishWorkout() {
     await update({ finishedAt: Date.now(), timer: null, drop: null });
     onFinished(id);
@@ -193,7 +219,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           <Ring fraction={remaining / t.total}>
             <div>
               <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(remaining)}</div>
-              <div style={{ fontWeight: 700, letterSpacing: '0.14em', fontSize: 12, opacity: 0.8 }}>KEEP MOVING</div>
+              <div className="lab" style={{ marginTop: 6 }}>Keep moving</div>
             </div>
           </Ring>
         </div>
@@ -208,6 +234,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <div className="next">
           Up next: <b>{nameOf(nextEx)}</b> · Set {nextSet} · {fmtRange(nextEx.reps)}
         </div>
+        <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 4 }} onClick={restartSet}>
+          <Icon name="undo" size={14} /> Restart set · redo {session.sets[session.sets.length - 1]?.name ?? 'last set'}
+        </button>
       </div>
     );
   }
@@ -219,12 +248,15 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <div className="lab">Rest-pause · stage 1 done</div>
         <div className="what">Rack it.<br />Run in place.</div>
         <div className="center">
-          <Ring fraction={remaining / t.total}>
+          <Ring fraction={remaining / t.total} color="#ff6b85">
             <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{Math.max(0, Math.ceil(remaining))}</div>
           </Ring>
         </div>
         <button className="btn white big" onClick={() => { finishing.current = t.endsAt; void endTimer(0); }}>
           Back to the bar
+        </button>
+        <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 8 }} onClick={restartSet}>
+          <Icon name="undo" size={14} /> Restart set
         </button>
       </div>
     );
@@ -238,6 +270,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         drop={session.drop}
         onStage2={(r) => update({ drop: { ...session.drop!, stage: 3, stages: [{ weight: session.drop!.weight, reps: r }] } })}
         onFinish={finishDrop}
+        onRestart={restartSet}
       />
     );
   }
@@ -344,6 +377,11 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                   </button>
                 );
               })}
+              {session.sets[session.sets.length - 1]?.exerciseId === ex.id && (
+                <button className="linkbtn" onClick={restartSet} style={{ background: 'none', border: 0, width: 'auto', padding: '10px 2px' }}>
+                  <Icon name="undo" size={14} /> Restart set {logged[logged.length - 1].set}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -443,11 +481,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   );
 }
 
-function DropStage({ name, drop, onStage2, onFinish }: {
+function DropStage({ name, drop, onStage2, onFinish, onRestart }: {
   name: string;
   drop: NonNullable<Session['drop']>;
   onStage2: (reps: number) => void;
   onFinish: (stages: Stage[]) => void;
+  onRestart: () => void;
 }) {
   const stage3 = drop.stage === 3;
   const [w, setW] = useState(stage3 ? dropWeight(drop.weight) : drop.weight);
@@ -458,12 +497,12 @@ function DropStage({ name, drop, onStage2, onFinish }: {
         <div className="lab" style={{ color: 'var(--drop)', opacity: 1 }}>Dropset · stage {drop.stage} of 3</div>
         <button className="chip" onClick={() => onFinish(drop.stages)}>Skip rest</button>
       </div>
-      <div className="what" style={{ fontSize: 40 }}>{name}</div>
+      <div className="what" style={{ fontSize: 24 }}>{name}</div>
       <div className="hint" style={{ color: '#d9b8c0' }}>
         {stage3 && drop.weight === 0 ? (
           <>Bodyweight move. Make it easier (partials, assistance, or bent knees) and go to failure.</>
         ) : stage3 ? (
-          <>Drop the weight 20–30%. <b>{dropWeight(drop.weight, 0.2)}–{dropWeight(drop.weight, 0.3)} lb</b> from {drop.weight}. Go to failure.</>
+          <>Drop the weight 20–30%. <b>{dropWeight(drop.weight, 0.3)}–{dropWeight(drop.weight, 0.2)} lb</b> from {drop.weight}. Go to failure.</>
         ) : (
           <>Same weight, <b>{drop.weight > 0 ? `${drop.weight} lb` : 'bodyweight'}</b>. Rep out to failure again.</>
         )}
@@ -473,7 +512,7 @@ function DropStage({ name, drop, onStage2, onFinish }: {
         {stage3 ? <Stepper label="Weight · lb" value={w} onChange={setW} step={5} decimal /> : (
           <div className="stepper" style={{ display: 'grid', placeItems: 'center' }}>
             <div className="lbl">Stage 1</div>
-            <div className="display" style={{ fontSize: 40 }}>{drop.weight || 'BW'} × {drop.reps}</div>
+            <div className="display" style={{ fontSize: 24, fontWeight: 300, marginTop: 10 }}>{drop.weight || 'BW'} × {drop.reps}</div>
           </div>
         )}
         <Stepper label="Reps" value={r} onChange={setR} step={1} />
@@ -482,7 +521,10 @@ function DropStage({ name, drop, onStage2, onFinish }: {
         onClick={() => (stage3 ? onFinish([...drop.stages, { weight: w, reps: r }]) : onStage2(r))}>
         {stage3 ? 'Finish dropset' : 'Log · drop weight'}
       </button>
-      <details className="hint" style={{ marginTop: 12, color: '#b99aa2' }}>
+      <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 6 }} onClick={onRestart}>
+        <Icon name="undo" size={14} /> Restart set from stage 1
+      </button>
+      <details className="hint" style={{ marginTop: 6, color: '#b99aa2' }}>
         <summary>How it works</summary>
         {DROPSET_HOW}
       </details>

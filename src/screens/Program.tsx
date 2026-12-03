@@ -43,7 +43,7 @@ export function Program({ sessions, round }: { sessions: Session[]; round: numbe
               <button className="wo-head" onClick={() => setOpen(isOpen ? null : w.index)}>
                 <span className={`idx ${done ? 'done' : ''}`}>{done ? <Icon name="check" /> : w.index}</span>
                 <span style={{ flex: 1 }}>
-                  <span className="display" style={{ fontSize: 20, display: 'block' }}>{w.title}</span>
+                  <span className="display" style={{ fontSize: 15, display: 'block', lineHeight: 1.25 }}>{w.title}</span>
                   <span className="muted" style={{ fontSize: 13 }}>{w.focus} · {w.exercises.length} exercises · {fmtRange(w.exercises[0].reps)}</span>
                 </span>
                 <span style={{ transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform 0.2s' }}><Icon name="chevron" /></span>

@@ -36,7 +36,7 @@ export function Summary({ session, all, round, onClose }: { session: Session; al
         {next && (
           <div className="card" style={{ marginTop: 24 }}>
             <div className="eyebrow">Next up · Week {pos.week} · Workout {pos.workout}</div>
-            <div className="display" style={{ fontSize: 24, marginTop: 6 }}>{next.title}</div>
+            <div className="display" style={{ fontSize: 17, marginTop: 8 }}>{next.title}</div>
           </div>
         )}
       </div>
