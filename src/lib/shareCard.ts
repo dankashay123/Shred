@@ -104,7 +104,7 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   // stats grid
   const stats: [string, string, string][] = [
     ['TIME', String(st.minutes), 'MIN'],
-    ['CARDIO', String(Math.round(st.cardioMin)), 'MIN'],
+    ['REPS', String(session.sets.reduce((a, x) => a + x.reps, 0)), ''],
     ['SETS', String(st.sets), ''],
     ['VOLUME', st.volume >= 10000 ? `${(st.volume / 1000).toFixed(1)}k` : st.volume.toLocaleString(), 'LB'],
   ];
@@ -168,7 +168,7 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   // footer
   ctx.fillStyle = '#4f4c60';
   ctx.font = '500 20px "JetBrains Mono"';
-  spaced(ctx, 'CARDIO ACCELERATION · NO REST BETWEEN SETS', pad, H - 70, 4);
+  spaced(ctx, '6-WEEK SHORTCUT TO SHRED', pad, H - 70, 4);
 
   return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
 }

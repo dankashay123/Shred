@@ -441,7 +441,7 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
   overflow: hidden;
 }
 @keyframes pop { from { opacity: 0; transform: scale(1.04); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-.takeover.cardio { background: radial-gradient(120% 70% at 50% 58%, #3a1680 0%, #170733 38%, #050109 68%, #020203 100%); }
+.takeover.cardio, .takeover.rest { background: radial-gradient(120% 70% at 50% 58%, #3a1680 0%, #170733 38%, #050109 68%, #020203 100%); }
 .takeover.drop { background: radial-gradient(120% 70% at 50% 58%, #6b0a24 0%, #2a0410 40%, #080103 70%, #020203 100%); }
 .takeover.dropin { background: radial-gradient(100% 50% at 50% 0%, rgba(255, 51, 88, 0.14), transparent 70%), #030102; }
 .takeover > * { position: relative; }

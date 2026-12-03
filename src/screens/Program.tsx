@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARDIO_OPTIONS, DROPSET_HOW, PROGRAM, type Workout } from '../data/program';
+import { DROPSET_HOW, PROGRAM, type Workout } from '../data/program';
 import { saveSettings, type Session, type Settings } from '../lib/db';
 import { fmtRange, key, position } from '../lib/logic';
 import {
@@ -88,10 +88,6 @@ export function Program({ sessions, settings, active }: { sessions: Session[]; s
         )}
       </Sheet>
 
-      <div className="h2">Cardio moves</div>
-      <div className="chips">
-        {CARDIO_OPTIONS.map((c) => <span key={c} className="chip">{c}</span>)}
-      </div>
     </div>
   );
 }
@@ -121,7 +117,7 @@ function ShredView({ sessions, round, track, onEdit, onGuide }: {
       {wk.dropset && (
         <div className="banner" style={{ marginTop: 14 }}>
           <span className="chip drop" style={{ flexShrink: 0 }}><Icon name="flame" size={14} /></span>
-          <div><b>Last set of every exercise:</b> cardio-accelerated rest-pause dropset. {DROPSET_HOW}</div>
+          <div><b>Last set of every exercise:</b> rest-pause dropset. {DROPSET_HOW}</div>
         </div>
       )}
 
@@ -166,7 +162,7 @@ function ShredView({ sessions, round, track, onEdit, onGuide }: {
 
       <div className="h2">How it works</div>
       <div className="card prose">
-        <p><b>Cardio acceleration</b> replaces rest. Lift one set, then immediately do a minute of cardio (running in place, jump rope, step-ups…) before the next set. If a full minute is too much at first, start at 30 s and build up in Settings.</p>
+        <p><b>Rest timer between sets.</b> After each set a rest timer starts by itself. Change its length in Settings, or add 15 s or skip it while it runs.</p>
         <p><b>Rep ranges rotate weekly.</b> Multi-joint days go 9–11 → 6–8 → 2–5. Single-joint days go 12–15 → 16–20 → 21–30. The app suggests a starting weight for each new range from what you lifted before.</p>
         <p style={{ marginBottom: 0 }}><b>No fixed rest day.</b> Do the workouts in order and take a day off whenever you need it.</p>
       </div>
@@ -216,7 +212,7 @@ function CustomView({ sessions, settings, active, onEdit, onGuide }: {
     return (
       <>
         <div className="card prose" style={{ marginTop: 14 }}>
-          <p><b>Build your own program</b> for after the 6 weeks, or any time. It runs on the same engine: cardio acceleration between sets, weight suggestions, effort tracking and optional rest-pause dropsets. The workouts repeat in order, one cycle after another.</p>
+          <p><b>Build your own program</b> for after the 6 weeks, or any time. It runs on the same engine: a rest timer between sets, weight suggestions, effort tracking and optional rest-pause dropsets. The workouts repeat in order, one cycle after another.</p>
           <p style={{ marginBottom: 0 }}>Start from a week of the plan and change what you want, or start empty.</p>
         </div>
         <div className="eyebrow" style={{ margin: '18px 0 8px' }}>Copy a week of the plan</div>

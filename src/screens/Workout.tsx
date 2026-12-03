@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CARDIO_OPTIONS, DROPSET_HOW, slug, type Exercise } from '../data/program';
+import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
 import { BAR, GYM, equipOf, snapLoad, stepFor, stepLoad } from '../lib/gear';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
-import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, pickCardio, suggestWeight } from '../lib/logic';
+import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
 import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
@@ -16,7 +16,6 @@ import { SetEditor, removeSet } from '../components/SetEditor';
 import { GuideSheet } from '../components/GuideSheet';
 import { EffortPicker, effortLabel } from '../components/Effort';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CARDIO_GUIDES } from '../data/guides';
 import { plateMath, warmups } from '../lib/plates';
 
 const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
@@ -122,7 +121,6 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }, [ex.id, setNum, perfKey]);
 
   // ---------- timers ----------
-  const pool = settings.favorites.length ? settings.favorites : CARDIO_OPTIONS;
   const remaining = session.timer ? (session.timer.endsAt - now) / 1000 : 0;
   const lastCue = useRef<number | null>(null);
   const finishing = useRef<number | null>(null);
@@ -139,29 +137,19 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       finishing.current = t.endsAt;
       lastCue.current = null;
       if (settings.sound) cue.go();
-      void endTimer(t.total);
+      void endTimer();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, session.timer]);
 
-  async function endTimer(secondsDone: number) {
-    const t = session.timer;
-    if (!t) return;
-    if (t.kind === 'cardio') {
-      await update({
-        timer: null,
-        cardioSeconds: session.cardioSeconds + Math.max(0, Math.round(secondsDone)),
-        cardioDone: [...session.cardioDone, t.label],
-      });
-    } else {
-      await update({ timer: null });
-    }
+  async function endTimer() {
+    if (!session.timer) return;
+    await update({ timer: null });
   }
 
-  const startCardio = (sets: SetLog[], cursor: number) => {
-    const label = pickCardio(pool, session.cardioDone[session.cardioDone.length - 1]);
-    const total = settings.cardioSeconds;
-    return update({ sets, cursor, drop: null, timer: { kind: 'cardio', endsAt: Date.now() + total * 1000, total, label } });
+  const startRest = (sets: SetLog[], cursor: number) => {
+    const total = settings.restSeconds;
+    return update({ sets, cursor, drop: null, timer: { kind: 'rest', endsAt: Date.now() + total * 1000, total, label: 'Rest' } });
   };
 
   // ---------- logging ----------
@@ -177,7 +165,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     }
     const done = exercises.every((e) => count(e) >= e.sets);
     if (done) await update({ sets, cursor, drop: null, timer: null });
-    else await startCardio(sets, cursor);
+    else await startRest(sets, cursor);
   }
 
   async function logSet() {
@@ -261,31 +249,20 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const longName = nameOf(ex).length > 22;
 
   // ---------- render: timers ----------
-  if (session.timer?.kind === 'cardio') {
+  if (session.timer?.kind === 'rest' || session.timer?.kind === 'cardio') {
     const t = session.timer;
     const nextEx = exercises[session.cursor];
     const nextSet = setsFor(nextEx).length + 1;
+    const last = session.sets[session.sets.length - 1];
     return (
-      <div className="takeover cardio">
-        <div className="lab">Cardio acceleration</div>
-        <button className="what" style={{ textAlign: 'left' }}
-          onClick={() => update({ timer: { ...t, label: pickCardio(pool, t.label) } })}>
-          {t.label}
-        </button>
-        <button className="row" style={{ marginTop: 10, fontSize: 14, fontWeight: 600, opacity: 0.9 }}
-          onClick={() => update({ timer: { ...t, label: pickCardio(pool, t.label) } })}>
-          <Icon name="shuffle" size={18} /> Different move
-        </button>
-        {CARDIO_GUIDES[t.label] && (
-          <ul style={{ margin: '12px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.45, opacity: 0.92 }}>
-            {CARDIO_GUIDES[t.label].map((c) => <li key={c}>{c}</li>)}
-          </ul>
-        )}
+      <div className="takeover rest">
+        <div className="lab">Rest</div>
+        <div className="what">{last ? <>Nice set.<br /><span style={{ opacity: 0.6 }}>{last.weight || 'BW'} × {last.reps}</span></> : 'Breathe.'}</div>
         <div className="center">
           <Ring fraction={remaining / t.total}>
             <div>
               <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(remaining)}</div>
-              <div className="lab" style={{ marginTop: 6 }}>Keep moving</div>
+              <div className="lab" style={{ marginTop: 6 }}>Rest</div>
             </div>
           </Ring>
         </div>
@@ -293,7 +270,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           <button className="tbtn" onClick={() => update({ timer: { ...t, endsAt: t.endsAt + 15000, total: t.total + 15 } })}>
             <Icon name="plus" size={20} /> 15 s
           </button>
-          <button className="tbtn" onClick={() => { finishing.current = t.endsAt; void endTimer(t.total - Math.max(0, remaining)); }}>
+          <button className="tbtn" onClick={() => { finishing.current = t.endsAt; void endTimer(); }}>
             <Icon name="skip" size={18} /> Skip
           </button>
         </div>
@@ -301,7 +278,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           Up next: <b>{nameOf(nextEx)}</b> · Set {nextSet} · {fmtRange(nextEx.reps)}
         </div>
         <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 4 }} onClick={restartSet}>
-          <Icon name="undo" size={14} /> Restart set · redo {session.sets[session.sets.length - 1]?.name ?? 'last set'}
+          <Icon name="undo" size={14} /> Restart set · redo {last?.name ?? 'last set'}
         </button>
       </div>
     );
@@ -318,7 +295,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{Math.max(0, Math.ceil(remaining))}</div>
           </Ring>
         </div>
-        <button className="btn white big" onClick={() => { finishing.current = t.endsAt; void endTimer(0); }}>
+        <button className="btn white big" onClick={() => { finishing.current = t.endsAt; void endTimer(); }}>
           Back to the bar
         </button>
         <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 8 }} onClick={restartSet}>
@@ -351,7 +328,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <button className="iconbtn" aria-label="Minimize workout" onClick={onMinimize}><Icon name="down" /></button>
         <div className="mid">
           <div className="t">{labelFor(session)}</div>
-          <div className="c">{elapsed} · {Math.round(session.cardioSeconds / 60)} min cardio</div>
+          <div className="c">{elapsed} · {session.sets.length} set{session.sets.length === 1 ? '' : 's'}</div>
         </div>
         <button className="iconbtn" aria-label="All exercises" onClick={() => setSheet('list')}><Icon name="list" /></button>
       </div>
@@ -463,7 +440,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                     {barbell && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, bar, plates)}</span>}
                   </div>
                 ))}
-                <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests and no cardio between warm-up sets.</div>
+                <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests between warm-up sets.</div>
               </div>
             </details>
           )}

@@ -47,8 +47,8 @@ export function ReviewSheet({ open, onClose, sessions, settings }: { open: boole
           <div className="faint rvsub">{r.abs >= r.absGoal ? 'Full credit' : r.abs ? 'Partial credit' : 'No credit (yet)'}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{vol(r.volume)}<small>lb</small></div>
           <div className="faint rvsub">{r.volumeChange != null ? `${signed(r.volumeChange, 0)}% vs week before` : `${r.sets} sets`}</div></div>
-        <div className="stat"><div className="eyebrow">Cardio</div><div className="v">{r.cardioMin}<small>min</small></div>
-          <div className="faint rvsub">{r.minutes} min training</div></div>
+        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{r.minutes}<small>min</small></div>
+          <div className="faint rvsub">{r.sets} sets</div></div>
       </div>
 
       <div className="h2">Strength</div>

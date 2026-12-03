@@ -44,7 +44,7 @@ export function Calendar({ sessions, round, track, abs = [] }: { sessions: Sessi
         <div className="stat"><div className="eyebrow">Streak</div><div className="v">{st.current}<small>workouts</small></div></div>
         <div className="stat"><div className="eyebrow">Longest</div><div className="v">{st.longest}<small>workouts</small></div></div>
         <div className="stat"><div className="eyebrow">Avg session</div><div className="v">{av.minutes || '–'}<small>min</small></div></div>
-        <div className="stat"><div className="eyebrow">Avg cardio</div><div className="v">{av.cardioMin || '–'}<small>min</small></div></div>
+        <div className="stat"><div className="eyebrow">Avg sets</div><div className="v">{av.sets || "–"}</div></div>
       </div>
       <p className="faint" style={{ fontSize: 12.5, marginTop: 10 }}>One rest day between workouts keeps a streak going. Two in a row ends it.</p>
 
@@ -92,7 +92,7 @@ export function Calendar({ sessions, round, track, abs = [] }: { sessions: Sessi
                 <span className="nm" style={{ fontSize: 14 }}>
                   {shortLabelFor(s)} · {workoutFor(s).title}
                   <div className="faint" style={{ fontSize: 12.5 }}>
-                    {s.skipped ? 'Skipped' : `${Math.round((s.finishedAt! - s.startedAt) / 60000)} min · ${s.sets.length} sets · ${Math.round(s.cardioSeconds / 60)} min cardio`}
+                    {s.skipped ? 'Skipped' : `${Math.round((s.finishedAt! - s.startedAt) / 60000)} min · ${s.sets.length} sets`}
                   </div>
                 </span>
               </div>

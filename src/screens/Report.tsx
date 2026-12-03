@@ -55,7 +55,6 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
             <div className="stats" style={{ marginTop: 18 }}>
               <div className="stat"><div className="eyebrow">Workouts</div><div className="v">{r.trained}{r.planned ? <small>/{r.planned}</small> : null}</div></div>
               <div className="stat"><div className="eyebrow">{r.consistency != null ? 'Consistency' : 'Longest streak'}</div><div className="v">{r.consistency != null ? <>{r.consistency}<small>%</small></> : <>{r.longestStreak}<small>in a row</small></>}</div></div>
-              <div className="stat"><div className="eyebrow">Cardio</div><div className="v">{r.cardioMin.toLocaleString()}<small>min</small></div></div>
               <div className="stat"><div className="eyebrow">Volume</div><div className="v">{fmtVol(r.volume)}<small>lb</small></div></div>
               <div className="stat"><div className="eyebrow">Sets</div><div className="v">{r.sets.toLocaleString()}</div></div>
               <div className="stat"><div className="eyebrow abs-c">Abs extra credit</div><div className="v">{absIn}<small>/{Math.min(AB_TOTAL, Math.round((r.days / 7) * AB_PER_WEEK))}</small></div></div>
@@ -179,7 +178,7 @@ export async function drawReport(r: R, withPhotos: boolean): Promise<Blob> {
 
   const stats: [string, string, string][] = [
     ['WORKOUTS', String(r.trained), r.planned ? `/${r.planned}` : ''],
-    ['CARDIO', r.cardioMin.toLocaleString(), 'MIN'],
+    ['SETS', r.sets.toLocaleString(), ''],
     ['VOLUME', fmtVol(r.volume), 'LB'],
     r.waist ? ['WAIST', sign(r.waist.to - r.waist.from, 1), 'IN'] : ['LIFTS UP', `${r.improved}`, `/${r.compared}`],
   ];
@@ -228,6 +227,6 @@ export async function drawReport(r: R, withPhotos: boolean): Promise<Blob> {
 
   ctx.fillStyle = '#4f4c60';
   ctx.font = '500 20px "JetBrains Mono"';
-  spaced(ctx, 'CARDIO ACCELERATION · NO REST BETWEEN SETS', pad, H - 70, 4);
+  spaced(ctx, '6-WEEK SHORTCUT TO SHRED', pad, H - 70, 4);
   return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
 }
