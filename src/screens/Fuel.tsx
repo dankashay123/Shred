@@ -1,0 +1,207 @@
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  PHASE_NOTES, SAMPLE_TOTALS, SUPPLEMENT_NOTE, SWAPS, mealPlan, nutriPhase, targets,
+  type DayType, type Item, type SwapGroup,
+} from '../data/nutrition';
+import { db, saveSettings, today, type DayLog, type Session, type Settings } from '../lib/db';
+import { position } from '../lib/logic';
+import { Icon } from '../components/Icon';
+import { Sheet } from '../components/Sheet';
+
+const ROMAN = ['', 'I', 'II', 'III'];
+const PHASE_WEEKS = ['', 'Week 1', 'Weeks 2–3', 'Weeks 4–6'];
+
+export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Settings }) {
+  const date = today();
+  const log = useLiveQuery(async () => ((await db.kv.get(`day:${date}`))?.value as DayLog | undefined) ?? { eaten: [] }, [date]);
+  const [bwDraft, setBwDraft] = useState('');
+  const [editBw, setEditBw] = useState(false);
+  const [swapFor, setSwapFor] = useState<{ group: SwapGroup; text: string } | null>(null);
+  const [openMeal, setOpenMeal] = useState<string | null>(null);
+
+  if (!log) return null;
+
+  const pos = position(sessions, settings.round);
+  const phase = nutriPhase(pos.week);
+  // No fixed rest day: assume training unless you mark today as a rest day.
+  const day: DayType = log.type ?? 'workout';
+  const saveLog = (patch: Partial<DayLog>) => db.kv.put({ key: `day:${date}`, value: { ...log, ...patch } });
+
+  const bw = settings.bodyweight;
+  const t = bw ? targets(bw, phase, day) : null;
+  const meals = mealPlan(phase, day).filter((m) => settings.showSupps || !m.supp);
+  const eaten = new Set(log.eaten);
+  const doneCount = meals.filter((m) => eaten.has(m.key)).length;
+  const sample = SAMPLE_TOTALS[`${phase}-${day}`];
+
+  const caffeinePlanned = mealPlan(phase, day).flatMap((m) => m.items).reduce((a, i) => a + (i.caffeineMg ?? 0), 0);
+  const caffeineTaken = mealPlan(phase, day)
+    .filter((m) => eaten.has(m.key))
+    .flatMap((m) => m.items)
+    .reduce((a, i) => a + (i.caffeineMg ?? 0), 0);
+
+  const swapKey = (i: Item) => `${i.swap}:${i.text}`;
+  const toggleMeal = (k: string) =>
+    saveLog({ eaten: eaten.has(k) ? log.eaten.filter((x) => x !== k) : [...log.eaten, k] });
+
+  const saveBw = () => {
+    const n = parseFloat(bwDraft);
+    if (n > 50 && n < 700) {
+      void saveSettings({ bodyweight: Math.round(n) });
+      setEditBw(false);
+    }
+  };
+
+  return (
+    <div className="screen">
+      <div className="topline">
+        <h1 className="h1">Fuel</h1>
+        <span className="chip">Nutrition Phase {ROMAN[phase]} · {PHASE_WEEKS[phase]}</span>
+      </div>
+
+      {(!bw || editBw) && (
+        <div className="card stack">
+          <div>
+            <div style={{ fontWeight: 600 }}>Your body weight</div>
+            <div className="muted" style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.4 }}>
+              Every target in the plan is grams per pound of body weight. Update it as you lean out.
+            </div>
+          </div>
+          <div className="row">
+            <input className="textin" inputMode="decimal" placeholder={bw ? String(bw) : 'e.g. 185'} value={bwDraft}
+              onChange={(e) => setBwDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveBw()} />
+            <span className="muted">lb</span>
+          </div>
+          <button className="btn sm" onClick={saveBw}>Save</button>
+        </div>
+      )}
+
+      <div className="seg" style={{ marginTop: 14 }}>
+        {(['workout', 'rest'] as DayType[]).map((d) => (
+          <button key={d} className={day === d ? 'on' : ''} onClick={() => saveLog({ type: d })}>
+            {d === 'workout' ? 'Training day' : phase === 3 ? 'High-carb rest day' : 'Rest day'}
+          </button>
+        ))}
+      </div>
+
+      {t && (
+        <div className="hero" style={{ marginTop: 14 }}>
+          <div className="stripes" />
+          <div className="spread">
+            <div className="eyebrow">Today's targets</div>
+            <button className="chip" onClick={() => { setBwDraft(''); setEditBw(true); }}>{bw} lb · edit</button>
+          </div>
+          <div className="macros">
+            <div><div className="v">{t.p}<small>g</small></div><div className="l">Protein</div></div>
+            <div><div className="v">{t.cMin ? '≥' : ''}{t.c}<small>g</small></div><div className="l">Carbs</div></div>
+            <div><div className="v">{t.f}<small>g</small></div><div className="l">Fat</div></div>
+          </div>
+          <div className="spread" style={{ marginTop: 14 }}>
+            <span className="muted" style={{ fontSize: 14 }}>≈ {t.kcal.toLocaleString()} kcal</span>
+            <span className="muted" style={{ fontSize: 14 }}>{doneCount}/{meals.length} {settings.showSupps ? 'items' : 'meals'} done</span>
+          </div>
+          <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${(doneCount / Math.max(1, meals.length)) * 100}%` }} /></div>
+        </div>
+      )}
+
+      <p className="prose" style={{ fontSize: 13.5, marginTop: 12 }}>{PHASE_NOTES[phase][day]}</p>
+
+      {settings.showSupps && caffeinePlanned > 0 && (
+        <div className={`banner ${caffeineTaken > 400 ? 'warn' : ''}`}>
+          <Icon name="alert" />
+          <div><b>Caffeine today: {caffeineTaken} mg</b> of {caffeinePlanned} mg planned. Most guidance puts the safe daily limit around 400 mg.</div>
+        </div>
+      )}
+
+      <div className="h2 spread">
+        <span>{day === 'rest' && phase === 3 ? 'High-carb day' : 'Meals'}</span>
+        <span className="muted" style={{ fontSize: 13, fontFamily: 'var(--body)', textTransform: 'none', fontWeight: 500 }}>Tap a food to swap it</span>
+      </div>
+
+      {meals.map((m) => {
+        const done = eaten.has(m.key);
+        const items = m.items.filter((i) => settings.showSupps || !i.supp);
+        const collapsed = done && openMeal !== m.key;
+        return (
+          <div key={m.key} className={`card meal ${done ? 'done' : ''} ${m.supp ? 'supp' : ''}`}>
+            <div className="spread" style={{ alignItems: 'flex-start' }}>
+              <button style={{ flex: 1, textAlign: 'left' }} onClick={() => setOpenMeal(openMeal === m.key ? null : m.key)}>
+                <div className="display" style={{ fontSize: 20 }}>{m.title}</div>
+                {m.when && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{m.when}</div>}
+              </button>
+              <button className={`check ${done ? 'on' : ''}`} aria-label={`Mark ${m.title} ${done ? 'not done' : 'done'}`} onClick={() => toggleMeal(m.key)}>
+                <Icon name="check" size={20} stroke={3} />
+              </button>
+            </div>
+            {!collapsed && (
+              <ul className="items">
+                {items.map((i, n) => {
+                  const replaced = i.swap ? settings.foodSwaps[swapKey(i)] : undefined;
+                  return (
+                    <li key={n} className={i.supp ? 'suppitem' : ''}>
+                      {i.swap ? (
+                        <button className="swapitem" onClick={() => setSwapFor({ group: i.swap!, text: i.text })}>
+                          {replaced ? <><s className="faint">{i.text}</s> {replaced}</> : i.text}
+                          <Icon name="swap" size={14} />
+                        </button>
+                      ) : i.text}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+
+      {sample && (
+        <p className="faint" style={{ fontSize: 12.5, lineHeight: 1.5, marginTop: 16 }}>
+          The PDF's own totals for this sample day: {sample.kcal.toLocaleString()} kcal · {sample.p} g protein · {sample.c} g carbs · {sample.f} g fat.
+          They were written for one body weight, so your targets above are the ones to hit. Adjust portions to match.
+        </p>
+      )}
+
+      <div className="h2">Supplements</div>
+      <div className="card stack">
+        <div className="spread">
+          <div>
+            <div style={{ fontWeight: 600 }}>Show supplement schedule</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Adds the plan's supplement doses to the meal list</div>
+          </div>
+          <button className={`toggle ${settings.showSupps ? 'on' : ''}`} aria-label="Show supplements" onClick={() => saveSettings({ showSupps: !settings.showSupps })} />
+        </div>
+        <div className="banner warn" style={{ margin: 0 }}>
+          <Icon name="alert" />
+          <div style={{ fontSize: 13 }}>{SUPPLEMENT_NOTE}</div>
+        </div>
+      </div>
+
+      <Sheet open={!!swapFor} onClose={() => setSwapFor(null)} title={swapFor ? `Swap: ${SWAPS[swapFor.group].title}` : ''}>
+        {swapFor && (() => {
+          const g = SWAPS[swapFor.group];
+          const k = `${swapFor.group}:${swapFor.text}`;
+          const cur = settings.foodSwaps[k];
+          const pick = (v: string | null) => {
+            const next = { ...settings.foodSwaps };
+            if (v) next[k] = v; else delete next[k];
+            void saveSettings({ foodSwaps: next });
+            setSwapFor(null);
+          };
+          return (
+            <>
+              <div className="muted" style={{ fontSize: 14, marginTop: -6 }}>Replacing <b style={{ color: 'var(--text)' }}>{swapFor.text}</b>. Your choice is remembered.</div>
+              {g.note && <p className="prose" style={{ fontSize: 13.5, marginTop: 10 }}>{g.note}</p>}
+              <div className="chips" style={{ marginTop: 12 }}>
+                {g.options.map((o) => (
+                  <button key={o} className={cur === o ? 'on' : ''} onClick={() => pick(o)}>{o}</button>
+                ))}
+              </div>
+              {cur && <button className="btn sm ghost" style={{ marginTop: 16 }} onClick={() => pick(null)}>Back to {swapFor.text}</button>}
+            </>
+          );
+        })()}
+      </Sheet>
+    </div>
+  );
+}
