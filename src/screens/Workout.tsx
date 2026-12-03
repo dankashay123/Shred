@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CARDIO_OPTIONS, DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
-import { DEFAULT_GEAR, equipOf, snapLoad, stepFor, stepLoad } from '../lib/gear';
+import { BAR, GYM, equipOf, snapLoad, stepFor, stepLoad } from '../lib/gear';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, pickCardio, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
+import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
+import { exerciseHistory, plateauOf } from '../lib/history';
 import { Ring } from '../components/Ring';
 import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
@@ -71,9 +73,10 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   // What you're actually doing (a swap changes it) decides history, equipment and plate math.
   const perfName = nameOf(ex);
   const perfKey = slug(perfName) || ex.id;
+  const plateau = useMemo(() => plateauOf(exerciseHistory(history, perfKey), ex.id), [history, perfKey, ex.id]);
   const swapped = !!session.swaps[ex.id];
-  const gear = settings.gear ?? DEFAULT_GEAR;
-  const bar = settings.barWeight;
+  const gear = GYM;
+  const bar = BAR;
   const equipFor = (name: string) => equipOf(slug(name), name);
   const equip = equipFor(perfName);
   const snap = (w: number) => snapLoad(w, equip, gear, bar);
@@ -221,6 +224,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }
 
   // ---------- sheets ----------
+  const [histOpen, setHistOpen] = useState(false);
   const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | 'note' | { edit: number }>(null);
   const note = useLiveQuery(async () => ((await db.kv.get(`note:${ex.id}`))?.value as string | undefined) ?? '', [ex.id]);
   const [noteDraft, setNoteDraft] = useState('');
@@ -369,6 +373,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           <div className="spread">
             <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
             <div className="row" style={{ gap: 6 }}>
+              <button className="chip" aria-label="Exercise history" onClick={() => setHistOpen(true)}><Icon name="chart" size={14} /></button>
               <button className="chip" onClick={() => setSheet('guide')}><Icon name="info" size={14} /> How to</button>
               <button className="chip" onClick={() => { const cur = session.swaps[ex.id]; setSwapName(cur && !swapInfo?.options.some((o) => o.name === cur) ? cur : ''); setAltOpen(null); setSheet('swap'); }}>
                 <Icon name="swap" size={14} /> Swap
@@ -406,6 +411,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 <b>→ {fmtSet(beat)}</b>
               </span>
             </div>
+          )}
+          {plateau && logged.length === 0 && !session.swaps[ex.id] && (
+            <PlateauCard p={plateau} onSwap={(name) => {
+              const o = swapInfo?.options.find((x) => x.name === name);
+              setSwapName(''); setAltOpen(o?.id ?? null); setSheet('swap');
+            }} />
           )}
           <div className="hint">
             {logged.length > 0 ? null : suggestion ? (
@@ -542,6 +553,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         </div>
       </Sheet>
 
+      <ExerciseHistory open={histOpen} onClose={() => setHistOpen(false)} name={perfName} exKey={perfKey} exerciseId={ex.id} sessions={history} />
       <GuideSheet exId={sheet === 'guide' ? ex.id : null} name={ex.name} onClose={() => setSheet(null)} />
 
       {/* swap */}

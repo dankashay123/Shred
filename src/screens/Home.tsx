@@ -59,7 +59,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           <div className="chip">{isCustom ? (week.dropset ? 'Own program · Dropsets' : 'Own program') : week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
         </div>
       </div>
-      <ToolsSheet open={tools} onClose={() => setTools(false)} settings={settings} />
+      <ToolsSheet open={tools} onClose={() => setTools(false)} />
 
       {!isStandalone() && (
         <div className="banner warn">

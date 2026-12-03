@@ -1,5 +1,4 @@
 import Dexie, { type Table } from 'dexie';
-import { DEFAULT_GEAR, type Gear } from './gear';
 
 export interface Stage { weight: number; reps: number }
 
@@ -93,9 +92,7 @@ export interface Settings {
   bodyweight: number | null; // lb, for nutrition targets
   showSupps: boolean;
   foodSwaps: Record<string, string>; // "group:original item" -> replacement
-  barWeight: number;
   track: 'shred' | 'custom'; // which program the current round follows
-  gear: Gear; // your gym's plates, dumbbells and stacks
   kcalAdjust: number; // calories added (or taken off) at weekly check-ins
   goal: 'cut' | 'maintain'; // what check-ins steer toward
 }
@@ -119,9 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bodyweight: null,
   showSupps: false,
   foodSwaps: {},
-  barWeight: 45,
   track: 'shred',
-  gear: DEFAULT_GEAR,
   kcalAdjust: 0,
   goal: 'cut',
 };
