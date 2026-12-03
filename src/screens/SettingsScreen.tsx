@@ -1,0 +1,103 @@
+import { useRef, useState } from 'react';
+import { CARDIO_OPTIONS } from '../data/program';
+import { db, saveSettings, type Settings } from '../lib/db';
+import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
+import { Icon } from '../components/Icon';
+
+const DURATIONS = [30, 45, 60, 75, 90];
+
+export function SettingsScreen({ settings, persisted, sessionCount }: { settings: Settings; persisted: boolean | null; sessionCount: number }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const toggleFav = (c: string) => {
+    const favs = settings.favorites.includes(c) ? settings.favorites.filter((f) => f !== c) : [...settings.favorites, c];
+    void saveSettings({ favorites: favs });
+  };
+
+  return (
+    <div className="screen">
+      <div className="topline"><h1 className="h1">Settings</h1></div>
+
+      <div className="h2" style={{ marginTop: 0 }}>Cardio acceleration</div>
+      <div className="card">
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Duration between sets</div>
+        <div className="seg">
+          {DURATIONS.map((d) => (
+            <button key={d} className={settings.cardioSeconds === d ? 'on' : ''} onClick={() => saveSettings({ cardioSeconds: d })}>{d}s</button>
+          ))}
+        </div>
+        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>The plan calls for 60 s. If you're new to it, start at 30 s and work up.</p>
+      </div>
+
+      <div className="card">
+        <div className="spread" style={{ marginBottom: 12 }}>
+          <div>
+            <div className="eyebrow">Your moves</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+              {settings.favorites.length ? `Rotating ${settings.favorites.length} picks` : 'None picked, so all 28 rotate'}
+            </div>
+          </div>
+          {settings.favorites.length > 0 && <button className="chip" onClick={() => saveSettings({ favorites: [] })}>Clear</button>}
+        </div>
+        <div className="chips">
+          {CARDIO_OPTIONS.map((c) => (
+            <button key={c} className={settings.favorites.includes(c) ? 'on' : ''} onClick={() => toggleFav(c)}>{c}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card spread">
+        <div>
+          <div style={{ fontWeight: 600 }}>Timer sounds</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Countdown beeps at 3-2-1 and a go tone</div>
+        </div>
+        <button className={`toggle ${settings.sound ? 'on' : ''}`} aria-label="Timer sounds" onClick={() => saveSettings({ sound: !settings.sound })} />
+      </div>
+
+      <div className="h2">Your data</div>
+      <div className="card stack">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <span style={{ color: persisted ? 'var(--good)' : 'var(--gold)' }}><Icon name={persisted ? 'check' : 'alert'} /></span>
+          <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+            {persisted
+              ? <>Storage is <b>persistent</b>. iOS won't clear it automatically.</>
+              : <>Storage isn't confirmed persistent yet. Installing to the Home Screen fixes this. Keep backups either way.</>}
+            <div className="muted" style={{ marginTop: 4 }}>
+              {sessionCount} workouts stored on this phone.
+              {settings.lastBackupAt ? ` Last backup ${new Date(settings.lastBackupAt).toLocaleDateString()}.` : ' No backup yet.'}
+            </div>
+          </div>
+        </div>
+        <button className="btn sm" onClick={async () => {
+          const r = await exportBackup();
+          setMsg(r === 'cancelled' ? null : 'Backup saved.');
+        }}><Icon name="cloud" /> Back up to Files / iCloud</button>
+        <button className="btn sm ghost" onClick={() => fileRef.current?.click()}>Restore from backup</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const data = parseBackup(await f.text());
+            if (!confirm(`Replace everything on this phone with the backup from ${data.exportedAt.slice(0, 10)} (${data.sessions.length} workouts)?`)) return;
+            await restoreBackup(data);
+            setMsg('Backup restored.');
+          } catch (err) {
+            setMsg((err as Error).message || 'Could not read that file.');
+          }
+        }} />
+        {msg && <div className="muted" style={{ fontSize: 14, textAlign: 'center' }}>{msg}</div>}
+      </div>
+
+      <div className="h2">Danger zone</div>
+      <button className="btn sm danger" onClick={async () => {
+        if (!confirm('Erase all workouts and restart the program from week 1?')) return;
+        if (!confirm('Really erase everything? Make a backup first if you might want it.')) return;
+        await db.sessions.clear();
+        setMsg('Program reset.');
+      }}><Icon name="trash" size={18} /> Restart program</button>
+
+      <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · data never leaves this phone</p>
+    </div>
+  );
+}

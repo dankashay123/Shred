@@ -1,0 +1,457 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CARDIO_OPTIONS, DROPSET_HOW, PROGRAM, getWorkout, type Exercise } from '../data/program';
+import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
+import { dropWeight, fmtRange, formatClock, pickCardio, suggestWeight } from '../lib/logic';
+import { cue, keepAwake, unlockAudio } from '../lib/feedback';
+import { Icon } from '../components/Icon';
+import { Ring } from '../components/Ring';
+import { Sheet } from '../components/Sheet';
+import { Stepper } from '../components/Stepper';
+
+const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
+
+interface Props {
+  session: Session;
+  history: Session[];
+  settings: Settings;
+  onMinimize: () => void;
+  onFinished: (id: number) => void;
+}
+
+const fmtSet = (s: { weight: number; reps: number }) => `${s.weight > 0 ? `${s.weight} lb` : 'BW'} × ${s.reps}`;
+
+export function Workout({ session, history, settings, onMinimize, onFinished }: Props) {
+  const id = session.id!;
+  const week = PROGRAM[session.week - 1];
+  const workout = getWorkout(session.week, session.workout);
+  const exercises = workout.exercises;
+  const ex = exercises[session.cursor];
+  const nameOf = (e: Exercise) => session.swaps[e.id] ?? e.name;
+  const setsFor = (e: Exercise) => session.sets.filter((s) => s.exerciseId === e.id);
+  const logged = setsFor(ex);
+  const setNum = logged.length + 1;
+  const exDone = logged.length >= ex.sets;
+  const allDone = exercises.every((e) => setsFor(e).length >= e.sets);
+  const isLastSet = setNum === ex.sets;
+  const dropHere = week.dropset && isLastSet && !exDone;
+
+  const update = (patch: Partial<Session>) => db.sessions.update(id, patch);
+
+  // ---------- clock ----------
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), session.timer ? 200 : 1000);
+    return () => clearInterval(t);
+  }, [session.timer]);
+
+  useEffect(() => {
+    void keepAwake(true);
+    const onVis = () => document.visibilityState === 'visible' && keepAwake(true);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      void keepAwake(false);
+    };
+  }, []);
+
+  // ---------- inputs ----------
+  const suggestion = useMemo(() => suggestWeight(history, ex.id, ex.reps, id), [history, ex.id, ex.reps, id]);
+  const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
+  const [weight, setWeight] = useState(0);
+  const [reps, setReps] = useState(midReps);
+  useEffect(() => {
+    const last = logged[logged.length - 1];
+    setWeight(last?.weight ?? suggestion?.weight ?? 0);
+    setReps(midReps);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ex.id, setNum]);
+
+  // ---------- timers ----------
+  const pool = settings.favorites.length ? settings.favorites : CARDIO_OPTIONS;
+  const remaining = session.timer ? (session.timer.endsAt - now) / 1000 : 0;
+  const lastCue = useRef<number | null>(null);
+  const finishing = useRef<number | null>(null);
+
+  useEffect(() => {
+    const t = session.timer;
+    if (!t) return;
+    const sec = Math.ceil(remaining);
+    if (settings.sound && sec <= 3 && sec >= 1 && lastCue.current !== sec) {
+      lastCue.current = sec;
+      cue.tick();
+    }
+    if (remaining <= 0 && finishing.current !== t.endsAt) {
+      finishing.current = t.endsAt;
+      lastCue.current = null;
+      if (settings.sound) cue.go();
+      void endTimer(t.total);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, session.timer]);
+
+  async function endTimer(secondsDone: number) {
+    const t = session.timer;
+    if (!t) return;
+    if (t.kind === 'cardio') {
+      await update({
+        timer: null,
+        cardioSeconds: session.cardioSeconds + Math.max(0, Math.round(secondsDone)),
+        cardioDone: [...session.cardioDone, t.label],
+      });
+    } else {
+      await update({ timer: null });
+    }
+  }
+
+  const startCardio = (sets: SetLog[], cursor: number) => {
+    const label = pickCardio(pool, session.cardioDone[session.cardioDone.length - 1]);
+    const total = settings.cardioSeconds;
+    return update({ sets, cursor, drop: null, timer: { kind: 'cardio', endsAt: Date.now() + total * 1000, total, label } });
+  };
+
+  // ---------- logging ----------
+  async function commit(log: SetLog) {
+    unlockAudio();
+    const sets = [...session.sets, log];
+    const count = (e: Exercise) => sets.filter((s) => s.exerciseId === e.id).length;
+    let cursor = session.cursor;
+    if (count(ex) >= ex.sets) {
+      const order = exercises.map((_, i) => (session.cursor + 1 + i) % exercises.length);
+      const next = order.find((i) => count(exercises[i]) < exercises[i].sets);
+      if (next !== undefined) cursor = next;
+    }
+    const done = exercises.every((e) => count(e) >= e.sets);
+    if (done) await update({ sets, cursor, drop: null, timer: null });
+    else await startCardio(sets, cursor);
+  }
+
+  async function logSet() {
+    unlockAudio();
+    const w = Math.max(0, weight || 0);
+    const r = Math.max(0, reps || 0);
+    if (dropHere) {
+      await update({
+        drop: { stage: 2, weight: w, reps: r, stages: [] },
+        timer: { kind: 'pause', endsAt: Date.now() + PAUSE_SECONDS * 1000, total: PAUSE_SECONDS, label: 'Run in place' },
+      });
+      return;
+    }
+    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now() });
+  }
+
+  async function finishDrop(stages: Stage[]) {
+    const d = session.drop!;
+    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: d.weight, reps: d.reps, stages, at: Date.now() });
+  }
+
+  async function finishWorkout() {
+    await update({ finishedAt: Date.now(), timer: null, drop: null });
+    onFinished(id);
+  }
+
+  // ---------- sheets ----------
+  const [sheet, setSheet] = useState<null | 'list' | 'swap' | { edit: number }>(null);
+  const [swapName, setSwapName] = useState('');
+  const [editW, setEditW] = useState(0);
+  const [editR, setEditR] = useState(0);
+
+  const openEdit = (i: number) => {
+    const s = session.sets[i];
+    setEditW(s.weight);
+    setEditR(s.reps);
+    setSheet({ edit: i });
+  };
+
+  const elapsed = formatClock((now - session.startedAt) / 1000);
+  const longName = nameOf(ex).length > 22;
+
+  // ---------- render: timers ----------
+  if (session.timer?.kind === 'cardio') {
+    const t = session.timer;
+    const nextEx = exercises[session.cursor];
+    const nextSet = setsFor(nextEx).length + 1;
+    return (
+      <div className="takeover cardio">
+        <div className="lab">Cardio acceleration</div>
+        <button className="what" style={{ textAlign: 'left' }}
+          onClick={() => update({ timer: { ...t, label: pickCardio(pool, t.label) } })}>
+          {t.label}
+        </button>
+        <button className="row" style={{ marginTop: 10, fontSize: 14, fontWeight: 600, opacity: 0.9 }}
+          onClick={() => update({ timer: { ...t, label: pickCardio(pool, t.label) } })}>
+          <Icon name="shuffle" size={18} /> Different move
+        </button>
+        <div className="center">
+          <Ring fraction={remaining / t.total}>
+            <div>
+              <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(remaining)}</div>
+              <div style={{ fontWeight: 700, letterSpacing: '0.14em', fontSize: 12, opacity: 0.8 }}>KEEP MOVING</div>
+            </div>
+          </Ring>
+        </div>
+        <div className="actions">
+          <button className="tbtn" onClick={() => update({ timer: { ...t, endsAt: t.endsAt + 15000, total: t.total + 15 } })}>
+            <Icon name="plus" size={20} /> 15 s
+          </button>
+          <button className="tbtn" onClick={() => { finishing.current = t.endsAt; void endTimer(t.total - Math.max(0, remaining)); }}>
+            <Icon name="skip" size={18} /> Skip
+          </button>
+        </div>
+        <div className="next">
+          Up next: <b>{nameOf(nextEx)}</b> · Set {nextSet} · {fmtRange(nextEx.reps)}
+        </div>
+      </div>
+    );
+  }
+
+  if (session.timer?.kind === 'pause') {
+    const t = session.timer;
+    return (
+      <div className="takeover drop">
+        <div className="lab">Rest-pause · stage 1 done</div>
+        <div className="what">Rack it.<br />Run in place.</div>
+        <div className="center">
+          <Ring fraction={remaining / t.total}>
+            <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{Math.max(0, Math.ceil(remaining))}</div>
+          </Ring>
+        </div>
+        <button className="btn white big" onClick={() => { finishing.current = t.endsAt; void endTimer(0); }}>
+          Back to the bar
+        </button>
+      </div>
+    );
+  }
+
+  if (session.drop) {
+    return (
+      <DropStage
+        key={session.drop.stage}
+        name={nameOf(ex)}
+        drop={session.drop}
+        onStage2={(r) => update({ drop: { ...session.drop!, stage: 3, stages: [{ weight: session.drop!.weight, reps: r }] } })}
+        onFinish={finishDrop}
+      />
+    );
+  }
+
+  // ---------- render: main ----------
+  return (
+    <div className="wk">
+      <div className="wk-top">
+        <button className="iconbtn" aria-label="Minimize workout" onClick={onMinimize}><Icon name="down" /></button>
+        <div className="mid">
+          <div className="t">Week {session.week} · Workout {session.workout}</div>
+          <div className="c">{elapsed} · {Math.round(session.cardioSeconds / 60)} min cardio</div>
+        </div>
+        <button className="iconbtn" aria-label="All exercises" onClick={() => setSheet('list')}><Icon name="list" /></button>
+      </div>
+      <div className="segs">
+        {exercises.map((e, i) => (
+          <i key={e.id} className={setsFor(e).length >= e.sets ? 'done' : i === session.cursor ? 'cur' : ''} />
+        ))}
+      </div>
+
+      {allDone ? (
+        <div className="wk-body">
+          <div className="done-hero">
+            <div className="eyebrow">Every set logged</div>
+            <div className="big" style={{ marginTop: 10 }}>That's<br /><span>the work.</span></div>
+          </div>
+        </div>
+      ) : (
+        <div className="wk-body">
+          <div className="spread">
+            <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
+            <button className="chip" onClick={() => { setSwapName(session.swaps[ex.id] ?? ''); setSheet('swap'); }}>
+              <Icon name="swap" size={14} /> Swap
+            </button>
+          </div>
+          <h1 className={`exname ${longName ? 'long' : ''}`}>{nameOf(ex)}</h1>
+          {session.swaps[ex.id] && <div className="hint" style={{ marginTop: 0 }}>Swapped for {ex.name}</div>}
+
+          <div className="target">
+            <div className="set num">{exDone ? ex.sets : setNum}<small>/{ex.sets}</small></div>
+            <div>
+              <div className="reps">{fmtRange(ex.reps)} reps</div>
+              <div className="dots" style={{ marginTop: 6 }}>
+                {Array.from({ length: ex.sets }, (_, i) => (
+                  <i key={i} className={i < logged.length ? 'done' : i === logged.length ? 'cur' : ''} />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {dropHere && <div className="chip drop" style={{ marginTop: 8 }}><Icon name="flame" size={14} /> Last set: rest-pause dropset</div>}
+
+          <div className="hint">
+            {suggestion ? (
+              <>Last time <b>{fmtSet(suggestion.basis)}</b> → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
+            ) : logged.length === 0 ? (
+              <>First time on this one. Pick a weight you can take close to failure in {fmtRange(ex.reps)} reps. Use 0 for bodyweight.</>
+            ) : null}
+            {ex.note && <div style={{ marginTop: 6 }}>{ex.note}</div>}
+          </div>
+
+          {exDone ? (
+            <div className="card" style={{ marginTop: 20 }}>All sets done here. Pick another exercise from the list.</div>
+          ) : (
+            <div className="steppers">
+              <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={5} decimal />
+              <Stepper label="Reps" value={reps} onChange={setReps} step={1} />
+            </div>
+          )}
+
+          {logged.length > 0 && (
+            <div className="logged">
+              {logged.map((s) => {
+                const i = session.sets.indexOf(s);
+                return (
+                  <button key={i} onClick={() => openEdit(i)}>
+                    <span className="s">Set {s.set}</span>
+                    <span className="v">{fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}</span>
+                    <Icon name="check" size={18} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="wk-foot">
+        {allDone ? (
+          <button className="btn big" onClick={finishWorkout}>Finish workout</button>
+        ) : exDone ? (
+          <button className="btn big ghost" onClick={() => setSheet('list')}>Choose exercise</button>
+        ) : (
+          <button className={`btn big ${dropHere ? 'drop' : ''}`} onClick={logSet}>
+            {dropHere ? 'Log · start dropset' : 'Log set'}
+          </button>
+        )}
+      </div>
+
+      {/* exercise list */}
+      <Sheet open={sheet === 'list'} onClose={() => setSheet(null)} title={workout.title}>
+        {exercises.map((e, i) => {
+          const n = setsFor(e).length;
+          return (
+            <button key={e.id} className={`listbtn ${i === session.cursor ? 'cur' : ''} ${n >= e.sets ? 'complete' : ''}`}
+              onClick={() => { void update({ cursor: i }); setSheet(null); }}>
+              <span className="ix">{n >= e.sets ? <Icon name="check" size={20} /> : i + 1}</span>
+              <span className="nm">{nameOf(e)}</span>
+              <span className="ct">{n}/{e.sets} · {fmtRange(e.reps)}</span>
+            </button>
+          );
+        })}
+        <div className="stack" style={{ marginTop: 18 }}>
+          <button className="btn sm ghost" onClick={() => { if (confirm('Finish now? Unlogged sets will be left blank.')) void finishWorkout(); }}>
+            Finish workout now
+          </button>
+          <button className="btn sm danger" onClick={async () => {
+            if (confirm('Discard this workout? Its logged sets will be deleted.')) { await db.sessions.delete(id); onMinimize(); }
+          }}>
+            Discard workout
+          </button>
+        </div>
+      </Sheet>
+
+      {/* swap */}
+      <Sheet open={sheet === 'swap'} onClose={() => setSheet(null)} title="Swap exercise">
+        <p className="muted" style={{ fontSize: 14, marginTop: -6 }}>
+          Station taken? Log a substitute. History stays under <b style={{ color: 'var(--text)' }}>{ex.name}</b>.
+        </p>
+        <input className="textin" placeholder="e.g. Machine Chest Press" value={swapName} onChange={(e) => setSwapName(e.target.value)} />
+        <div className="stack" style={{ marginTop: 14 }}>
+          <button className="btn sm" onClick={() => {
+            const swaps = { ...session.swaps };
+            if (swapName.trim()) swaps[ex.id] = swapName.trim(); else delete swaps[ex.id];
+            void update({ swaps });
+            setSheet(null);
+          }}>Save</button>
+          {session.swaps[ex.id] && (
+            <button className="btn sm ghost" onClick={() => {
+              const swaps = { ...session.swaps };
+              delete swaps[ex.id];
+              void update({ swaps });
+              setSheet(null);
+            }}>Back to {ex.name}</button>
+          )}
+        </div>
+      </Sheet>
+
+      {/* edit set */}
+      <Sheet open={typeof sheet === 'object' && sheet !== null} onClose={() => setSheet(null)} title="Edit set">
+        {typeof sheet === 'object' && sheet !== null && (
+          <>
+            <div className="steppers" style={{ marginTop: 0 }}>
+              <Stepper label="Weight · lb" value={editW} onChange={setEditW} step={5} decimal />
+              <Stepper label="Reps" value={editR} onChange={setEditR} step={1} />
+            </div>
+            <div className="stack" style={{ marginTop: 14 }}>
+              <button className="btn sm" onClick={() => {
+                const sets = session.sets.map((s, i) => (i === sheet.edit ? { ...s, weight: editW, reps: editR } : s));
+                void update({ sets });
+                setSheet(null);
+              }}>Save</button>
+              <button className="btn sm danger" onClick={() => {
+                const removed = session.sets[sheet.edit];
+                const sets = session.sets
+                  .filter((_, i) => i !== sheet.edit)
+                  .map((s) => (s.exerciseId === removed.exerciseId && s.set > removed.set ? { ...s, set: s.set - 1 } : s));
+                void update({ sets, cursor: exercises.findIndex((e) => e.id === removed.exerciseId) });
+                setSheet(null);
+              }}>Delete set</button>
+            </div>
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}
+
+function DropStage({ name, drop, onStage2, onFinish }: {
+  name: string;
+  drop: NonNullable<Session['drop']>;
+  onStage2: (reps: number) => void;
+  onFinish: (stages: Stage[]) => void;
+}) {
+  const stage3 = drop.stage === 3;
+  const [w, setW] = useState(stage3 ? dropWeight(drop.weight) : drop.weight);
+  const [r, setR] = useState(Math.max(1, Math.round(drop.reps / 2)));
+  return (
+    <div className="takeover dropin">
+      <div className="spread">
+        <div className="lab" style={{ color: 'var(--drop)', opacity: 1 }}>Dropset · stage {drop.stage} of 3</div>
+        <button className="chip" onClick={() => onFinish(drop.stages)}>Skip rest</button>
+      </div>
+      <div className="what" style={{ fontSize: 40 }}>{name}</div>
+      <div className="hint" style={{ color: '#d9b8c0' }}>
+        {stage3 && drop.weight === 0 ? (
+          <>Bodyweight move. Make it easier (partials, assistance, or bent knees) and go to failure.</>
+        ) : stage3 ? (
+          <>Drop the weight 20–30%. <b>{dropWeight(drop.weight, 0.2)}–{dropWeight(drop.weight, 0.3)} lb</b> from {drop.weight}. Go to failure.</>
+        ) : (
+          <>Same weight, <b>{drop.weight > 0 ? `${drop.weight} lb` : 'bodyweight'}</b>. Rep out to failure again.</>
+        )}
+      </div>
+      <div style={{ flex: 1 }} />
+      <div className="steppers">
+        {stage3 ? <Stepper label="Weight · lb" value={w} onChange={setW} step={5} decimal /> : (
+          <div className="stepper" style={{ display: 'grid', placeItems: 'center' }}>
+            <div className="lbl">Stage 1</div>
+            <div className="display" style={{ fontSize: 40 }}>{drop.weight || 'BW'} × {drop.reps}</div>
+          </div>
+        )}
+        <Stepper label="Reps" value={r} onChange={setR} step={1} />
+      </div>
+      <button className="btn big drop" style={{ marginTop: 14 }}
+        onClick={() => (stage3 ? onFinish([...drop.stages, { weight: w, reps: r }]) : onStage2(r))}>
+        {stage3 ? 'Finish dropset' : 'Log · drop weight'}
+      </button>
+      <details className="hint" style={{ marginTop: 12, color: '#b99aa2' }}>
+        <summary>How it works</summary>
+        {DROPSET_HOW}
+      </details>
+    </div>
+  );
+}
