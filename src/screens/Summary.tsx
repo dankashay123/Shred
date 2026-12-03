@@ -3,12 +3,20 @@ import type { Session } from '../lib/db';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { shareCard } from '../lib/shareCard';
+import { workoutResults } from '../lib/history';
+import { effortLabel } from '../components/Effort';
+
+const clock = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+const setText = (x: { weight: number; reps: number }) => `${x.weight || 'BW'}×${x.reps}`;
 
 export function Summary({ session, all, round, track, onClose }: { session: Session; all: Session[]; round: number; track: 'shred' | 'custom'; onClose: () => void }) {
   const st = sessionStats(session);
   const prs = prsIn(session, all);
   const pos = position(all, round, track);
   const next = pos.finished ? null : workoutOf(pos.week, pos.workout, pos.plan);
+  const results = workoutResults(session, all);
+  const compared = results.filter((r) => r.change != null);
+  const wins = compared.filter((r) => r.change! > 0.5);
   return (
     <div className="wk">
       <div className="wk-body">
@@ -22,6 +30,35 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
           <div className="stat"><div className="eyebrow">Sets</div><div className="v">{st.sets}</div></div>
           <div className="stat"><div className="eyebrow">Volume</div><div className="v">{st.volume.toLocaleString()}<small>lb</small></div></div>
         </div>
+        {compared.length > 0 && (
+          <div className={`wins ${wins.length === compared.length ? 'all' : ''}`}>
+            <b>{wins.length}/{compared.length}</b>
+            <span>{wins.length === compared.length ? 'Beat last time on every lift.' : wins.length ? `lifts beat last time${prs.length ? `, ${prs.length} all-time best${prs.length === 1 ? '' : 's'}` : ''}.` : 'lifts beat last time. Normal on a tough day. The next one counts.'}</span>
+          </div>
+        )}
+        {results.length > 0 && (
+          <>
+            <div className="h2">Timeline</div>
+            <div className="timeline">
+              {results.map((r) => (
+                <div key={r.key} className="tlrow">
+                  <span className="tlt">{clock(r.start - session.startedAt)}</span>
+                  <div className="tlbody">
+                    <div className="spread" style={{ alignItems: 'flex-start', gap: 10 }}>
+                      <b>{r.name}</b>
+                      {r.pr ? <span className="chip accent"><Icon name="trophy" size={12} /> Best ever</span>
+                        : r.change != null ? <span className={`chip ${r.change > 0.5 ? 'accent' : ''}`}>{r.change > 0.5 ? '▲' : r.change < -0.5 ? '▼' : '='} {Math.abs(r.change).toFixed(0)}%</span>
+                        : <span className="chip">First time</span>}
+                    </div>
+                    <div className="tlsets">{r.sets.map((x, i) => <span key={i} className={x === r.best ? 'top' : ''}>{setText(x)}{x.stages?.length ? '+drop' : ''}</span>)}</div>
+                    {r.prev && <div className="faint" style={{ fontSize: 12 }}>Last time {setText(r.prev.best)}{r.prev.best.rir != null ? ` (${effortLabel(r.prev.best.rir).toLowerCase()})` : ''} on {new Date(r.prev.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>}
+                  </div>
+                </div>
+              ))}
+              {session.finishedAt && <div className="tlrow end"><span className="tlt">{clock(session.finishedAt - session.startedAt)}</span><div className="tlbody"><b>Done</b></div></div>}
+            </div>
+          </>
+        )}
         {prs.length > 0 && (
           <>
             <div className="h2">New bests</div>
@@ -42,7 +79,7 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
         )}
       </div>
       <div className="wk-foot">
-        <button className="btn sm ghost" style={{ marginBottom: 10 }} onClick={() => shareCard(session, prs)}>
+        <button className="btn sm ghost" style={{ marginBottom: 10 }} onClick={() => shareCard(session, prs, { won: wins.length, of: compared.length })}>
           <Icon name="share" size={18} /> Share card
         </button>
         <button className="btn big" onClick={onClose}>Done</button>

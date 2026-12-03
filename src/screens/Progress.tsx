@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { TOTAL_WORKOUTS } from '../data/program';
 import { shortLabelFor, workoutFor } from '../lib/plan';
 import { db, roundOf, type Session, type Settings } from '../lib/db';
-import { bucketLabel, recordsByRange } from '../lib/stats';
 import { shareCard } from '../lib/shareCard';
 import { prsIn } from '../lib/logic';
 import { effortLabel } from '../components/Effort';
@@ -12,14 +11,10 @@ import { roundsWithData } from '../lib/report';
 import { Calendar } from './Calendar';
 import { Icon } from '../components/Icon';
 import { SetEditor, removeSet } from '../components/SetEditor';
-import { e1rm, sessionStats } from '../lib/logic';
+import { sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
-
-interface ExHistory {
-  id: string;
-  name: string;
-  points: { at: number; e1rm: number; best: { weight: number; reps: number } }[];
-}
+import { ExerciseHistory } from '../components/ExerciseHistory';
+import { loggedExercises, plateauOf } from '../lib/history';
 
 function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: number }) {
   if (values.length < 2) return <svg width={w} height={h} />;
@@ -46,7 +41,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
   });
   const pickView = (v: View) => { setView(v); try { localStorage.setItem('shred:progressView', v); } catch { /* ignore */ } };
   const done = useMemo(() => sessions.filter((s) => s.finishedAt).sort((a, b) => a.startedAt - b.startedAt), [sessions]);
-  const [exOpen, setExOpen] = useState<ExHistory | null>(null);
+  const [exOpen, setExOpen] = useState<{ key: string; name: string } | null>(null);
   const [sesId, setSesId] = useState<number | null>(null);
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const sesOpen = sesId != null ? sessions.find((s) => s.id === sesId) ?? null : null;
@@ -62,23 +57,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
   const custom = settings.track === 'custom';
   const unique = new Set(done.filter((s) => roundOf(s) === round && (s.plan === 'custom') === custom).map((s) => `${s.week}-${s.workout}`)).size;
 
-  const exercises = useMemo(() => {
-    const map = new Map<string, ExHistory>();
-    for (const s of done) {
-      const byEx = new Map<string, typeof s.sets>();
-      for (const x of s.sets) {
-        if (x.weight <= 0 || x.reps <= 0) continue;
-        byEx.set(x.exerciseId, [...(byEx.get(x.exerciseId) ?? []), x]);
-      }
-      for (const [id, sets] of byEx) {
-        const best = sets.reduce((a, b) => (e1rm(b.weight, b.reps) > e1rm(a.weight, a.reps) ? b : a));
-        const h = map.get(id) ?? { id, name: workoutFor(s).exercises.find((e) => e.id === id)?.name ?? best.name, points: [] };
-        h.points.push({ at: s.startedAt, e1rm: e1rm(best.weight, best.reps), best });
-        map.set(id, h);
-      }
-    }
-    return [...map.values()].sort((a, b) => b.points.length - a.points.length || a.name.localeCompare(b.name));
-  }, [done]);
+  const exercises = useMemo(() => loggedExercises(done).map((e) => ({ ...e, plateau: plateauOf(e.points) })), [done]);
 
   return (
     <div className="screen">
@@ -112,7 +91,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         </div>
       )}
 
-      <div className="h2">Strength · tap for records</div>
+      <div className="h2">Strength · tap for history</div>
       {exercises.length === 0 ? (
         <div className="empty">Estimated maxes show up here once you've logged weighted sets.</div>
       ) : (
@@ -120,10 +99,10 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
           {exercises.map((h) => {
             const last = h.points[h.points.length - 1];
             return (
-              <button key={h.id} className="exrow" onClick={() => setExOpen(h)}>
-                <span className="nm">{h.name}</span>
-                <Spark values={h.points.map((p) => p.e1rm)} />
-                <span className="val">{Math.round(last.e1rm)}<small>est. max</small></span>
+              <button key={h.key} className="exrow" onClick={() => setExOpen({ key: h.key, name: h.name })}>
+                <span className="nm">{h.name}{h.plateau && <span className="stuck"><Icon name="alert" size={11} /> stuck {h.plateau.sessions}</span>}</span>
+                <Spark values={h.points.map((p) => p.e1)} />
+                <span className="val">{Math.round(last.e1)}<small>est. max</small></span>
               </button>
             );
           })}
@@ -151,31 +130,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
       )}
       </>)}
 
-      <Sheet open={!!exOpen} onClose={() => setExOpen(null)} title={exOpen?.name}>
-        {exOpen && (
-          <>
-            {exOpen.points.length > 1 && <Spark values={exOpen.points.map((p) => p.e1rm)} w={320} h={90} />}
-            <div className="eyebrow" style={{ margin: '18px 0 8px' }}>Records by rep range</div>
-            <div className="records">
-              {recordsByRange(done, exOpen.id).map(({ range, best }) => (
-                <div key={range[0]} className={best ? '' : 'none'}>
-                  <span className="eyebrow">{bucketLabel(range)} reps</span>
-                  <b>{best ? `${best.weight} × ${best.reps}` : '–'}</b>
-                </div>
-              ))}
-            </div>
-            <div className="eyebrow" style={{ margin: '18px 0 0' }}>Sessions</div>
-            <div style={{ marginTop: 4 }}>
-              {[...exOpen.points].reverse().map((p, i) => (
-                <div key={i} className="exrow" style={{ cursor: 'default' }}>
-                  <span className="nm">{fmtDate(p.at)}<div className="faint" style={{ fontSize: 12.5 }}>Best set {p.best.weight} × {p.best.reps}</div></span>
-                  <span className="val">{Math.round(p.e1rm)}<small>est. max</small></span>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </Sheet>
+      <ExerciseHistory open={!!exOpen} onClose={() => setExOpen(null)} name={exOpen?.name ?? ''} exKey={exOpen?.key ?? ''} sessions={sessions} />
 
       <Sheet open={!!sesOpen} onClose={closeSes} title={sesOpen ? `Week ${sesOpen.week} · Workout ${sesOpen.workout}` : ''}>
         {sesOpen && editIdx != null && sesOpen.sets[editIdx] ? (

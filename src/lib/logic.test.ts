@@ -412,3 +412,41 @@ describe('spreadsheet export', () => {
   });
 });
 const rowsOf = (lines: string[]) => lines.length;
+
+import { exerciseHistory, plateauOf, workoutResults } from './history';
+
+describe('lift history and plateaus', () => {
+  const D = 864e5;
+  const mk = (i: number, weight: number, reps: number, rir = 1, id = i + 1): Session => ({
+    id, week: 1, workout: 1, startedAt: i * D, finishedAt: i * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+    sets: [1, 2].map((s) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: s, weight, reps: reps - s + 1, at: i * D + s * 6e4, rir })),
+  });
+  it('tracks the lift by name, oldest first', () => {
+    const h = exerciseHistory([mk(2, 190, 8), mk(1, 185, 8)], 'bench-press');
+    expect(h.map((p) => p.best.weight)).toEqual([185, 190]);
+  });
+  it('flags 3 sessions without a new best, and picks advice from effort', () => {
+    const up = [mk(0, 175, 8), mk(1, 180, 8), mk(2, 185, 8), mk(3, 190, 8)];
+    expect(plateauOf(exerciseHistory(up, 'bench-press'))).toBeNull();
+    const grind = [mk(0, 180, 8, 0), mk(1, 190, 8, 0), mk(2, 190, 7, 0), mk(3, 185, 8, 0), mk(4, 190, 8, 0)];
+    const p = plateauOf(exerciseHistory(grind, 'bench-press'), 'bench-press')!;
+    expect(p.sessions).toBe(3);
+    expect(p.kind).toBe('deload');
+    expect(p.lighter).toBe(170);
+    const easy = grind.map((s) => ({ ...s, sets: s.sets.map((x) => ({ ...x, rir: 3 })) }));
+    expect(plateauOf(exerciseHistory(easy, 'bench-press'))!.kind).toBe('push');
+    const mid = grind.map((s) => ({ ...s, sets: s.sets.map((x) => ({ ...x, rir: 1 })) }));
+    const sw = plateauOf(exerciseHistory(mid, 'bench-press'), 'bench-press')!;
+    expect(sw.kind).toBe('swap');
+    expect(sw.alt).toBeTruthy();
+  });
+  it('compares each lift with last time', () => {
+    const prev = mk(0, 185, 8);
+    const now = mk(1, 195, 8);
+    const [r] = workoutResults(now, [prev, now]);
+    expect(r.prev!.best.weight).toBe(185);
+    expect(r.change!).toBeGreaterThan(4);
+    expect(r.pr).toBe(true);
+    expect(workoutResults(prev, [prev, now])[0].prev).toBeNull();
+  });
+});

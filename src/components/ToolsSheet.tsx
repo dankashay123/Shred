@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import type { Settings } from '../lib/db';
 import { e1rm } from '../lib/logic';
 import { plateMath, warmups } from '../lib/plates';
-import { snapLoad } from '../lib/gear';
+import { BAR, GYM, snapLoad } from '../lib/gear';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
 
@@ -36,9 +35,9 @@ function WeightIn({ value, onChange, label, step = 5 }: { value: string; onChang
 }
 
 /** Plate calculator, max estimate and warm-up ramp, usable any time. */
-export function ToolsSheet({ open, onClose, settings }: { open: boolean; onClose: () => void; settings: Settings }) {
+export function ToolsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tool, setTool] = useState<Tool>('plates');
-  const [bar, setBar] = useState(settings.barWeight);
+  const [bar, setBar] = useState(BAR);
   const [pw, setPw] = useState('135');
   const [mw, setMw] = useState('185');
   const [mr, setMr] = useState('8');
@@ -46,8 +45,8 @@ export function ToolsSheet({ open, onClose, settings }: { open: boolean; onClose
   const [ww, setWw] = useState('225');
   const [range, setRange] = useState<5 | 8 | 12>(8);
   const [isBar, setIsBar] = useState(true);
-  const plates = settings.gear.plates;
-  const snap = (w: number) => snapLoad(w, 'barbell', settings.gear, bar);
+  const plates = GYM.plates;
+  const snap = (w: number) => snapLoad(w, 'barbell', GYM, bar);
 
   const reps = Math.round(num(mr));
   const max = num(mw) && reps ? e1rm(num(mw), reps + rir) : 0;
@@ -74,7 +73,6 @@ export function ToolsSheet({ open, onClose, settings }: { open: boolean; onClose
           <WeightIn label="Total weight · lb" value={pw} onChange={setPw} step={Math.min(...plates) * 2 || 5} />
           {num(pw) > 0 && <Plates weight={num(pw)} bar={bar} plates={plates} />}
           {num(pw) > 0 && num(pw) < bar && <p className="muted" style={{ fontSize: 13, margin: 0 }}>Lighter than the bar.</p>}
-          <p className="faint" style={{ fontSize: 12, margin: 0 }}>Uses the plates in Settings → Gym ({plates.join(', ')} lb).</p>
         </div>
       )}
 

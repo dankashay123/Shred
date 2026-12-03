@@ -66,7 +66,7 @@ export function paintVoid(ctx: CanvasRenderingContext2D, seed: number) {
 
 }
 
-export async function drawShareCard(session: Session, prs: { name: string; weight: number; reps: number }[]): Promise<Blob> {
+export async function drawShareCard(session: Session, prs: { name: string; weight: number; reps: number }[], wins?: { won: number; of: number }): Promise<Blob> {
   await Promise.all([
     '800 40px Unbounded', '600 60px Unbounded', '200 120px Unbounded', '500 24px "JetBrains Mono"',
   ].map((f) => document.fonts.load(f).catch(() => null)));
@@ -133,6 +133,18 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   });
   yCur += 2 * 210 + 30;
 
+  // beat last time
+  if (wins && wins.of > 0) {
+    ctx.fillStyle = '#8b889e';
+    ctx.font = '500 22px "JetBrains Mono"';
+    spaced(ctx, 'BEAT LAST TIME', pad, yCur, 5);
+    ctx.fillStyle = wins.won === wins.of ? '#d4c8ff' : '#ecebf3';
+    ctx.font = '600 44px Unbounded';
+    const t = `${wins.won}/${wins.of}`;
+    ctx.fillText(t, W - pad - ctx.measureText(t).width, yCur + 8);
+    yCur += 90;
+  }
+
   // PRs
   if (prs.length) {
     ctx.fillStyle = '#d4c8ff';
@@ -161,8 +173,8 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
 }
 
-export async function shareCard(session: Session, prs: { name: string; weight: number; reps: number }[]) {
-  const blob = await drawShareCard(session, prs);
+export async function shareCard(session: Session, prs: { name: string; weight: number; reps: number }[], wins?: { won: number; of: number }) {
+  const blob = await drawShareCard(session, prs, wins);
   await shareImage(blob, `shred-w${session.week}-${session.workout}.png`);
 }
 

@@ -925,3 +925,37 @@ textarea.textin { font-family: var(--body); }
 .toolwu b { font-family: var(--mono); }
 .toolwu .platebar { margin-top: 8px; }
 .toolwu.work b { color: var(--accent-hi); }
+
+/* ---------- workout timeline ---------- */
+.wins { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; color: var(--muted); }
+.wins b { font-family: var(--display); font-size: 26px; color: var(--text); white-space: nowrap; }
+.wins.all { border-color: var(--line-hi); background: rgba(167,139,250,0.09); box-shadow: 0 0 30px -12px var(--glow); }
+.wins.all b { color: var(--accent-hi); }
+.timeline { position: relative; }
+.timeline::before { content: ''; position: absolute; left: 47px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(var(--line-hi), var(--line)); }
+.tlrow { display: grid; grid-template-columns: 40px 1fr; gap: 18px; padding: 8px 0; }
+.tlt { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; padding-top: 3px; position: relative; }
+.tlt::after { content: ''; position: absolute; right: -11px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--glow); }
+.tlrow.end .tlt::after { background: var(--accent-hi); }
+.tlbody { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14.5px; }
+.tlbody .chip { flex: none; }
+.tlsets { display: flex; flex-wrap: wrap; gap: 5px; }
+.tlsets span { font-family: var(--mono); font-size: 12px; padding: 3px 7px; border-radius: 8px; background: var(--surface-2); color: var(--muted); }
+.tlsets span.top { color: var(--text); background: rgba(167,139,250,0.14); }
+
+/* ---------- exercise history ---------- */
+.histchart { display: block; overflow: visible; }
+.histchart text { font-family: var(--mono); font-size: 9.5px; fill: var(--muted); }
+.histsession { padding: 10px 0; border-top: 1px solid var(--line); }
+.histsession .nm { font-size: 14px; font-weight: 600; }
+.histsets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.histsets button { font-family: var(--mono); font-size: 12.5px; padding: 5px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.histsets button.top { border-color: var(--line-hi); background: rgba(167,139,250,0.12); }
+.histsets .faint { font-size: 11px; }
+.stuck { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 2px 7px; border-radius: 99px; font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--warn); border: 1px solid rgba(255,138,101,0.35); vertical-align: 2px; }
+
+/* ---------- plateau ---------- */
+.plateau { margin-top: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid rgba(255,138,101,0.35); background: rgba(255,138,101,0.06); }
+.plateau svg { color: var(--warn); flex: none; }
+.plateau b { font-size: 14.5px; }
+.plateau p { margin: 6px 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }

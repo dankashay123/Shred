@@ -8,8 +8,10 @@ export interface Gear {
   stackStep: number; // cable / machine pin-stack increments
 }
 
-export const DEFAULT_GEAR: Gear = { plates: [45, 35, 25, 10, 5, 2.5], dbStep: 5, dbMax: 120, stackStep: 5 };
-export const ALL_PLATES = [45, 35, 25, 15, 10, 5, 2.5, 1.25];
+/** A standard commercial gym (LA Fitness): 45 lb bars, 45/35/25/10/5/2.5 plates, dumbbells in 5s, 5 lb stack steps. */
+export const GYM: Gear = { plates: [45, 35, 25, 10, 5, 2.5], dbStep: 5, dbMax: 120, stackStep: 5 };
+export const DEFAULT_GEAR = GYM;
+export const BAR = 45;
 
 /** How an exercise is loaded. */
 export type Equip = 'barbell' | 'plates' | 'dumbbell' | 'stack' | 'other';
