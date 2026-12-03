@@ -85,7 +85,7 @@ export default function App() {
         )}
         {tab === 'program' && <Program sessions={sessions} round={settings.round} />}
         {tab === 'fuel' && <Fuel sessions={sessions} settings={settings} />}
-        {tab === 'progress' && <Progress sessions={sessions} round={settings.round} canReopen={!active} onReopen={reopen} />}
+        {tab === 'progress' && <Progress sessions={sessions} settings={settings} canReopen={!active} onReopen={reopen} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>
       <nav className="tabbar">

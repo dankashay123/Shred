@@ -112,9 +112,9 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
 
       <div className="h2">Danger zone</div>
       <button className="btn sm danger" onClick={async () => {
-        if (!confirm('Erase ALL workouts and history? This cannot be undone.')) return;
+        if (!confirm('Erase ALL workouts, body data and photos? This cannot be undone.')) return;
         if (!confirm('Really erase everything? Make a backup first if you might want it.')) return;
-        await db.sessions.clear();
+        await Promise.all([db.sessions.clear(), db.body.clear(), db.photos.clear()]);
         await saveSettings({ round: 1 });
         setMsg('All data erased.');
       }}><Icon name="trash" size={18} /> Erase all data</button>

@@ -2,6 +2,7 @@ import { getWorkout } from '../data/program';
 import type { Session } from '../lib/db';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
+import { shareCard } from '../lib/shareCard';
 
 export function Summary({ session, all, round, onClose }: { session: Session; all: Session[]; round: number; onClose: () => void }) {
   const st = sessionStats(session);
@@ -41,6 +42,9 @@ export function Summary({ session, all, round, onClose }: { session: Session; al
         )}
       </div>
       <div className="wk-foot">
+        <button className="btn sm ghost" style={{ marginBottom: 10 }} onClick={() => shareCard(session, prs)}>
+          <Icon name="share" size={18} /> Share card
+        </button>
         <button className="btn big" onClick={onClose}>Done</button>
       </div>
     </div>
