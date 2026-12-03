@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { CARDIO_OPTIONS } from '../data/program';
 import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
+import { exportCsv } from '../lib/csv';
 import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
 import { PhotoLockCard } from '../components/PhotoLock';
@@ -86,6 +87,10 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
           setMsg(r === 'cancelled' ? null : 'Backup saved.');
         }}><Icon name="cloud" /> Back up to Files / iCloud</button>
         <button className="btn sm ghost" onClick={() => fileRef.current?.click()}>Restore from backup</button>
+        <button className="btn sm ghost" onClick={async () => {
+          const r = await exportCsv();
+          setMsg(r === 'cancelled' ? null : 'Spreadsheets exported: workouts, body, food and check-ins.');
+        }}><Icon name="share" size={18} /> Export spreadsheets (CSV)</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';

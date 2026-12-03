@@ -381,3 +381,34 @@ describe('barcodes', () => {
     expect(parseProduct('3', { product_name: 'Mystery' })).toBeNull();
   });
 });
+
+import { bodyCsv, foodCsv, toCsv, workoutsCsv } from './csv';
+
+describe('plates beyond greedy', () => {
+  it('finds exact loads greedy misses', () => {
+    expect(plateMath(145, 45, [45, 35, 25, 15])).toMatchObject({ perSide: [35, 15], exact: true });
+  });
+});
+
+describe('spreadsheet export', () => {
+  it('escapes cells safely', () => {
+    expect(toCsv(['a', 'b'], [['x, y', 'say "hi"'], ['=SUM(A1)', 2.456]])).toBe('a,b\r\n"x, y","say ""hi"""\r\n"\'=SUM(A1)",2.46\r\n');
+  });
+  it('writes one row per set, and skipped workouts', () => {
+    const at = Date.UTC(2026, 11, 3, 15);
+    const csv = workoutsCsv([
+      { week: 1, workout: 1, startedAt: at, finishedAt: at + 1, sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: 185, reps: 10, at, rir: 3, stages: [{ weight: 135, reps: 6 }] }], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [] },
+      { week: 1, workout: 2, startedAt: at + 864e5, finishedAt: at + 864e5, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [], skipped: true },
+      { week: 1, workout: 3, startedAt: at, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [] },
+    ]).trim().split('\r\n');
+    expect(rowsOf(csv)).toBe(3);
+    expect(csv[1]).toContain('Week 1 · Workout 1,Bench Press,1,185,10,3+,2660,135x6');
+    expect(csv[2]).toContain('(skipped)');
+  });
+  it('totals plan meals and extras', () => {
+    const csv = foodCsv([{ day: '2026-12-03', log: { eaten: ['b1'], foods: [{ name: 'Banana', p: 1, c: 27, f: 0.4, n: 2, at: 0 }] } }], []);
+    expect(csv).toContain('Extra,Banana,2,2,54,0.8,');
+    expect(bodyCsv([{ at: Date.UTC(2026, 11, 3, 12), weight: 190.4 }])).toContain(',190.4,,');
+  });
+});
+const rowsOf = (lines: string[]) => lines.length;
