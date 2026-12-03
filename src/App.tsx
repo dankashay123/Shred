@@ -71,7 +71,7 @@ export default function App() {
     unlockAudio();
     const s: Session = {
       week, workout, startedAt: Date.now(), sets: [], swaps: {}, cursor: 0,
-      timer: null, drop: null, cardioSeconds: 0, cardioDone: [], round: settings!.round,
+      timer: null, drop: null, round: settings!.round,
       ...(settings!.track === 'custom' ? { plan: 'custom' as const } : {}),
     };
     await db.sessions.add(s);

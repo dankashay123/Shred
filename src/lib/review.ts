@@ -22,7 +22,6 @@ export interface WeekReview {
   sets: number;
   volume: number;
   volumeChange: number | null; // % vs the week before
-  cardioMin: number;
   minutes: number;
   abs: number;
   absGoal: number;
@@ -52,7 +51,7 @@ export function weekReview(
   const done = d.sessions.filter((s) => s.finishedAt && !s.skipped);
   const wk = done.filter((s) => inWeek(s.startedAt));
   const prev = done.filter((s) => inWeek(s.startedAt, start - 7 * DAY, start));
-  const tot = (l: Session[]) => l.reduce((t, s) => { const st = sessionStats(s); return { sets: t.sets + st.sets, volume: t.volume + st.volume, cardio: t.cardio + st.cardioMin, min: t.min + st.minutes }; }, { sets: 0, volume: 0, cardio: 0, min: 0 });
+  const tot = (l: Session[]) => l.reduce((t, s) => { const st = sessionStats(s); return { sets: t.sets + st.sets, volume: t.volume + st.volume, min: t.min + st.minutes }; }, { sets: 0, volume: 0, min: 0 });
   const a = tot(wk), b = tot(prev);
 
   const prs = wk.flatMap((s) => prsIn(s, d.sessions));
@@ -82,7 +81,7 @@ export function weekReview(
     workouts: wk.length, prevWorkouts: prev.length,
     sets: a.sets, volume: a.volume,
     volumeChange: b.volume > 0 ? ((a.volume - b.volume) / b.volume) * 100 : null,
-    cardioMin: Math.round(a.cardio), minutes: a.min,
+    minutes: a.min,
     abs, absGoal: AB_PER_WEEK,
     prs,
     topGain: top && top.change! > 0.5 ? { name: top.name, change: top.change! } : null,

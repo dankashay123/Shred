@@ -3,6 +3,7 @@ import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
 import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
 import { paceOf, usualMinutes } from '../lib/pace';
+import { fmtDur, setSeconds } from '../lib/weekcheck';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
@@ -153,18 +154,21 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
 
   async function endTimer() {
     if (!session.timer) return;
-    await update({ timer: null });
+    // Rest over: the next set's clock starts now (a dropset pause keeps its set's clock).
+    await update({ timer: null, ...(session.timer.kind !== 'pause' ? { setStartedAt: Date.now() } : {}) });
   }
 
   const startRest = (sets: SetLog[], cursor: number) => {
     const r = restFor(perfName, perfKey, ex.reps, settings);
     setLate(null);
-    return update({ sets, cursor, drop: null, timer: { kind: 'rest', endsAt: Date.now() + r.seconds * 1000, total: r.seconds, label: perfName, key: perfKey, why: restWhy[r.kind] } });
+    return update({ sets, cursor, drop: null, setStartedAt: undefined, timer: { kind: 'rest', endsAt: Date.now() + r.seconds * 1000, total: r.seconds, label: perfName, key: perfKey, why: restWhy[r.kind] } });
   };
 
   // ---------- logging ----------
-  async function commit(log: SetLog) {
+  async function commit(raw: SetLog) {
     unlockAudio();
+    const dur = setSeconds(session.setStartedAt, raw.at);
+    const log = dur ? { ...raw, dur } : raw;
     const sets = [...session.sets, log];
     const count = (e: Exercise) => sets.filter((s) => s.exerciseId === e.id).length;
     let cursor = session.cursor;
@@ -174,7 +178,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       if (next !== undefined) cursor = next;
     }
     const done = exercises.every((e) => isDoneEx(e, sets));
-    if (done) await update({ sets, cursor, drop: null, timer: null });
+    if (done) await update({ sets, cursor, drop: null, timer: null, setStartedAt: undefined });
     else await startRest(sets, cursor);
   }
 
@@ -192,12 +196,24 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
 
+  // ---------- backups (when a station is taken) ----------
+  const backups = settings.backups[ex.id] ?? [];
+  const isBackup = (name: string) => backups.includes(name);
+  const toggleBackup = (name: string) => saveSettings({ backups: { ...settings.backups, [ex.id]: isBackup(name) ? backups.filter((b) => b !== name) : [...backups, name].slice(-3) } });
+  /** Swap to another exercise for today, with a starting weight from its own history or an estimate. */
+  function swapToday(name: string) {
+    const own = suggestWeight(history, slug(name), ex.reps, id);
+    const est = own ? snapLoad(own.weight, equipFor(name), gear, bar) : estimateFor(name);
+    void update({ swaps: { ...session.swaps, [ex.id]: name }, setStartedAt: Date.now() });
+    if (est && !logged.length) prefill.current = { weight: est, reps: midReps };
+  }
+
   /** Skip this exercise for today: it counts as done here and the next one comes up. */
   async function skipExercise() {
     const sk = [...skippedEx, ex.id];
     const order = exercises.map((_, i) => (session.cursor + 1 + i) % exercises.length);
     const next = order.find((i) => !isDoneEx(exercises[i], session.sets, sk));
-    await update({ skippedEx: sk, cursor: next ?? session.cursor, timer: null, drop: null });
+    await update({ skippedEx: sk, cursor: next ?? session.cursor, timer: null, drop: null, setStartedAt: Date.now() });
   }
   const unskip = (eid: string) => update({ skippedEx: skippedEx.filter((x) => x !== eid) });
 
@@ -222,7 +238,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     if (!last) return;
     prefill.current = { weight: last.weight, reps: last.reps };
     const idx = exercises.findIndex((e) => e.id === last.exerciseId);
-    await update({ sets: session.sets.slice(0, -1), cursor: idx >= 0 ? idx : session.cursor, timer: null, drop: null });
+    await update({ sets: session.sets.slice(0, -1), cursor: idx >= 0 ? idx : session.cursor, timer: null, drop: null, setStartedAt: Date.now() });
   }
 
   async function finishWorkout() {
@@ -277,7 +293,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const pace = elapsedSec < 6 * 3600 ? paceOf(usual, elapsedSec / 60, session.sets.length, totalSets) : null;
 
   // ---------- render: timers ----------
-  if (session.timer?.kind === 'rest' || session.timer?.kind === 'cardio') {
+  if (session.timer && session.timer.kind !== 'pause') { // rest (older saved timers too)
     const t = session.timer;
     const nextEx = exercises[session.cursor];
     const nextSet = setsFor(nextEx).length + 1;
@@ -410,6 +426,13 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           {late && now - late.at < 15000 && <div className="latebar">Rest ended {formatClock(late.by)} ago. Ready when you are.</div>}
           <h1 className={`exname ${longName ? 'long' : ''}`}>{nameOf(ex)}</h1>
           {session.swaps[ex.id] && <div className="hint" style={{ marginTop: 0 }}>Swapped for {ex.name}</div>}
+          {!exDone && backups.filter((n) => n !== nameOf(ex)).length > 0 && (
+            <div className="backups">
+              <span className="eyebrow">Taken?</span>
+              {backups.filter((n) => n !== nameOf(ex)).map((n) => <button key={n} className="chip" onClick={() => swapToday(n)}><Icon name="swap" size={12} /> {n}</button>)}
+              {session.swaps[ex.id] && <button className="chip" onClick={() => { const sw = { ...session.swaps }; delete sw[ex.id]; void update({ swaps: sw }); }}>Back to {ex.name}</button>}
+            </div>
+          )}
 
           <div className="target">
             <div className="set num">{exDone ? ex.sets : setNum}<small>/{ex.sets}</small></div>
@@ -420,6 +443,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                   <i key={i} className={i < logged.length ? 'done' : i === logged.length ? 'cur' : ''} />
                 ))}
               </div>
+              {!exDone && session.setStartedAt && now - session.setStartedAt < 600000 && (
+                <div className="setclock">Set clock {formatClock((now - session.setStartedAt) / 1000)}</div>
+              )}
             </div>
           </div>
 
@@ -518,6 +544,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                     <span className="v">
                       {fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}
                       {s.rir != null && !s.stages?.length && <span className="faint" style={{ fontWeight: 400 }}> · {effortLabel(s.rir)}</span>}
+                      {s.dur != null && <span className="faint" style={{ fontWeight: 400 }}> · {fmtDur(s.dur)}</span>}
                     </span>
                     {won ? <span className="won" title="Beat last time"><Icon name="arrowup" size={14} /> Beat</span> : <Icon name="check" size={18} />}
                   </button>
@@ -552,7 +579,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           const sk = skippedEx.includes(e.id);
           return (
             <button key={e.id} className={`listbtn ${i === session.cursor ? 'cur' : ''} ${n >= e.sets || sk ? 'complete' : ''}`}
-              onClick={() => { void update({ cursor: i, ...(sk ? { skippedEx: skippedEx.filter((x) => x !== e.id) } : {}) }); setSheet(null); }}>
+              onClick={() => { void update({ cursor: i, setStartedAt: Date.now(), ...(sk ? { skippedEx: skippedEx.filter((x) => x !== e.id) } : {}) }); setSheet(null); }}>
               <span className="ix">{sk ? <Icon name="skip" size={18} /> : n >= e.sets ? <Icon name="check" size={20} /> : i + 1}</span>
               <span className="nm">{nameOf(e)}</span>
               <span className="ct">{sk ? 'Skipped · tap to do it' : `${n}/${e.sets} · ${fmtRange(e.reps)}`}</span>
@@ -562,7 +589,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <div className="stack" style={{ marginTop: 18 }}>
           <button className="btn sm ghost" onClick={async () => {
             if (!confirm('Restart this workout from the first set? Everything logged so far will be cleared.')) return;
-            await update({ sets: [], cursor: 0, cardioSeconds: 0, cardioDone: [], timer: null, drop: null, swaps: {}, startedAt: Date.now() });
+            await update({ sets: [], cursor: 0, timer: null, drop: null, swaps: {}, startedAt: Date.now() });
             setSheet(null);
           }}>
             Restart workout
@@ -631,7 +658,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
               return (
                 <div key={o.id} className={`alt ${isCur ? 'cur' : ''} ${open ? 'open' : ''}`}>
                   <button className="althead" onClick={() => setAltOpen(open ? null : o.id)}>
-                    <span className="nm">{o.name}<span className="faint">{o.muscles}</span></span>
+                    <span className="nm">{o.name}{isBackup(o.name) && <span className="chip accent" style={{ marginLeft: 6, padding: '2px 7px', fontSize: 9.5 }}>Backup</span>}<span className="faint">{o.muscles}</span></span>
                     <span className="w num">{est ? `${ownW ? '' : '≈'}${est} lb` : o.ratio == null ? 'BW' : ''}</span>
                   </button>
                   {open && (
@@ -641,13 +668,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                         {ownW ? `From your own ${o.name} history.` : est ? `Estimate from your ${ex.name}. Adjust after the first set.` : 'Bodyweight or no estimate. Pick a weight you can take close to failure.'}
                       </div>
                       <div className="row" style={{ gap: 8 }}>
-                        <button className="btn sm" onClick={() => {
-                          void update({ swaps: { ...session.swaps, [ex.id]: o.name } });
-                          if (est) prefill.current = { weight: est, reps: midReps };
-                          setSheet(null);
-                        }}>{isCur ? 'Using today' : 'Use today'}</button>
+                        <button className="btn sm" onClick={() => { swapToday(o.name); setSheet(null); }}>{isCur ? 'Using today' : 'Use today'}</button>
                         <button className="btn sm ghost" onClick={() => void makePermanent(o.name)}>From now on</button>
                       </div>
+                      <button className="linkbtn" style={{ marginTop: 10 }} onClick={() => void toggleBackup(o.name)}>
+                        <Icon name={isBackup(o.name) ? 'check' : 'plus'} size={13} /> {isBackup(o.name) ? 'Backup for ' + ex.name + ' · remove' : 'Save as a backup for ' + ex.name}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -666,6 +692,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           }}>Use today</button>
           {swapName.trim() && slugOk(swapName) && (
             <button className="btn sm ghost" onClick={() => void makePermanent(swapName.trim())}>Use it from now on</button>
+          )}
+          {swapName.trim() && slugOk(swapName) && !isBackup(swapName.trim()) && (
+            <button className="btn sm ghost" onClick={() => { void toggleBackup(swapName.trim()); setSwapName(''); }}>Save as a backup for {ex.name}</button>
+          )}
+          {backups.length > 0 && (
+            <div className="faint" style={{ fontSize: 12.5 }}>Backups: {backups.join(', ')}. They show as one-tap swaps under the exercise name.</div>
           )}
           {session.swaps[ex.id] && (
             <button className="btn sm ghost" onClick={() => {

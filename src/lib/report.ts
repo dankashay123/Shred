@@ -22,7 +22,6 @@ export interface Report {
   longestStreak: number;
   sets: number;
   volume: number;
-  cardioMin: number;
   trainMin: number;
   weight: { from: number; to: number } | null; // smoothed trend
   waist: { from: number; to: number } | null;
@@ -54,9 +53,9 @@ export function buildReport(round: number, sessions: Session[], body: BodyEntry[
   const totals = real.reduce(
     (t, s) => {
       const st = sessionStats(s);
-      return { sets: t.sets + st.sets, volume: t.volume + st.volume, cardio: t.cardio + st.cardioMin, min: t.min + st.minutes };
+      return { sets: t.sets + st.sets, volume: t.volume + st.volume, min: t.min + st.minutes };
     },
-    { sets: 0, volume: 0, cardio: 0, min: 0 },
+    { sets: 0, volume: 0, min: 0 },
   );
 
   // Body: trend at the start vs the end, with a few days of slack around the round.
@@ -96,7 +95,6 @@ export function buildReport(round: number, sessions: Session[], body: BodyEntry[
     longestStreak: streaks(real).longest,
     sets: totals.sets,
     volume: totals.volume,
-    cardioMin: Math.round(totals.cardio),
     trainMin: totals.min,
     weight, waist, photos: ph,
     gains,

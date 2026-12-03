@@ -7,7 +7,7 @@ export type PlanId = 'shred' | 'custom';
 
 export interface CustomProgram {
   name: string;
-  dropset: boolean; // cardio-accelerated rest-pause dropset on the last set of each exercise
+  dropset: boolean; // rest-pause dropset on the last set of each exercise
   workouts: { title: string; exercises: Exercise[] }[];
 }
 

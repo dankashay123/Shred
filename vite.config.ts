@@ -15,7 +15,7 @@ export default defineConfig({
       manifest: {
         name: 'Shred',
         short_name: 'Shred',
-        description: '6-week cardio-acceleration training tracker',
+        description: '6-week training tracker',
         theme_color: '#020203',
         background_color: '#020203',
         display: 'standalone',

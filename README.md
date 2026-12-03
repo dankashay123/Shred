@@ -1,8 +1,8 @@
 # Shred
 
-A personal iPhone workout tracker for a 6-week cardio-acceleration training plan.
+A personal iPhone workout tracker for a 6-week training plan.
 
-- **Live workout mode**: log a set, and a cardio timer starts on its own and replaces your rest. It picks the move, shows a countdown ring, and plays 3-2-1 beeps.
+- **Live workout mode**: log a set, and a rest timer starts on its own, with a countdown ring and 3-2-1 beeps.
 - **Rest-pause dropsets** in weeks 4–6: guided through failure, a 20 s run in place, failure again, then a 20–30% drop with the weight worked out for you.
 - **Weight suggestions** when the rep range changes (9–11 → 6–8 → 2–5, 12–15 → 16–20 → 21–30), based on an estimated max from your last session.
 - **No fixed rest days**: workouts go in order, and you rest when you want.

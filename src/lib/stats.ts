@@ -62,7 +62,6 @@ export function averages(sessions: Session[]) {
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   return {
     minutes: Math.round(avg(mins)),
-    cardioMin: Math.round(avg(real.map((s) => s.cardioSeconds / 60))),
     sets: Math.round(avg(real.map((s) => s.sets.length))),
   };
 }
