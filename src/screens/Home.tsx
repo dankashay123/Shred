@@ -9,6 +9,7 @@ import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
+import { ToolsSheet } from '../components/ToolsSheet';
 import { useState } from 'react';
 
 interface Props {
@@ -39,6 +40,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const checkins = useLiveQuery(() => getCheckIns(), []);
   const body = useLiveQuery(() => db.body.toArray(), []);
   const [ciOpen, setCiOpen] = useState(false);
+  const [tools, setTools] = useState(false);
   const ciDue = !!checkins && !!body && !active && isDue(checkins, body);
   const lastSafe = Math.max(settings.lastBackupAt ?? 0, cloud?.lastAt ?? 0);
   const backupDue = anyFinished && (!lastSafe || Date.now() - lastSafe > 7 * 864e5);
@@ -52,8 +54,12 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
     <div className="screen">
       <div className="topline">
         <div className="wordmark">SHR<span>E</span>D</div>
-        <div className="chip">{isCustom ? (week.dropset ? 'Own program · Dropsets' : 'Own program') : week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="chip" onClick={() => setTools(true)} aria-label="Gym tools"><Icon name="gear" size={12} /> Tools</button>
+          <div className="chip">{isCustom ? (week.dropset ? 'Own program · Dropsets' : 'Own program') : week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
+        </div>
       </div>
+      <ToolsSheet open={tools} onClose={() => setTools(false)} settings={settings} />
 
       {!isStandalone() && (
         <div className="banner warn">

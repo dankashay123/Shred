@@ -24,7 +24,26 @@ export function plateMath(total: number, bar = 45, plates = PLATES) {
     }
   }
   const loaded = bar + 2 * perSide.reduce((a, b) => a + b, 0);
-  return { perSide, loaded, exact: Math.abs(loaded - total) < 1e-9 };
+  if (Math.abs(loaded - total) < 1e-9) return { perSide, loaded, exact: true };
+  // Greedy missed (e.g. 50 a side with 45/35/25/15 plates): find the fewest plates that make it exactly.
+  const exact = fewestPlates((total - bar) / 2, plates);
+  return exact ? { perSide: exact, loaded: total, exact: true } : { perSide, loaded, exact: false };
+}
+
+function fewestPlates(side: number, plates: number[]): number[] | null {
+  const u = 0.625, n = Math.round(side / u);
+  if (Math.abs(n * u - side) > 1e-9 || n > 1600) return null;
+  const sizes = plates.map((p) => Math.round(p / u));
+  const best = new Array<number>(n + 1).fill(Infinity), from = new Array<number>(n + 1).fill(-1);
+  best[0] = 0;
+  for (let i = 1; i <= n; i++) for (let k = 0; k < sizes.length; k++) {
+    const s = sizes[k];
+    if (s <= i && best[i - s] + 1 < best[i]) { best[i] = best[i - s] + 1; from[i] = k; }
+  }
+  if (!Number.isFinite(best[n])) return null;
+  const out: number[] = [];
+  for (let i = n; i > 0; i -= sizes[from[i]]) out.push(plates[from[i]]);
+  return out.sort((a, b) => b - a);
 }
 
 export interface WarmupSet { weight: number; reps: number }
