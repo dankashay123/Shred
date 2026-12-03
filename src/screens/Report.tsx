@@ -111,7 +111,7 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
   );
 }
 
-async function loadImg(blob: Blob) {
+export async function loadImg(blob: Blob) {
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -123,7 +123,7 @@ async function loadImg(blob: Blob) {
   }
 }
 
-function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, rad: number) {
+export function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, rad: number) {
   const s = Math.max(w / img.width, h / img.height);
   const sw = w / s, sh = h / s;
   ctx.save();

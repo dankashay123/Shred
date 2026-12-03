@@ -507,3 +507,27 @@ describe('strength standards', () => {
     expect(standingFor(bench, 50, 200, 'm').level).toBe(-1);
   });
 });
+
+import { bodyAt, comparePhotos, comparePresets } from './photos';
+describe('photo compare', () => {
+  const D = 864e5, t0 = new Date('2026-09-01T08:00').getTime();
+  const ph = (id: number, d: number) => ({ id, at: t0 + d * D, label: `P${id}`, blob: new Blob() });
+  const body = [{ at: t0, weight: 200, waist: 36 }, { at: t0 + 35 * D, weight: 194, waist: 34.5 }];
+  it('reads weight and waist near each photo, older first', () => {
+    const c = comparePhotos(ph(2, 36), ph(1, 1), body);
+    expect(c.before.id).toBe(1);
+    expect(c.days).toBe(35);
+    expect(c.a).toEqual({ weight: 200, waist: 36 });
+    expect(c.waist).toBe(-1.5);
+    expect(c.weight).toBeLessThan(0);
+  });
+  it('leaves stats out when nothing is within 10 days', () => {
+    expect(bodyAt(body, t0 + 20 * D)).toEqual({});
+  });
+  it('offers presets', () => {
+    expect(comparePresets([ph(1, 0)])).toEqual([]);
+    const p = comparePresets([ph(1, 0), ph(2, 10), ph(3, 40), ph(4, 42)]);
+    expect(p.map((x) => x.label)).toEqual(['First → latest', '~4 weeks', 'Last two']);
+    expect(p[1].ids).toEqual([2, 4]);
+  });
+});
