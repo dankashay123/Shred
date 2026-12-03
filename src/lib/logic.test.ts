@@ -531,3 +531,25 @@ describe('photo compare', () => {
     expect(p[1].ids).toEqual([2, 4]);
   });
 });
+
+import { restFor } from './rest';
+import { isTwoSided } from './gear';
+describe('rest by lift and two-sided machines', () => {
+  const s = { restSeconds: 90, smartRest: true, restByLift: {} as Record<string, number> };
+  it('gives heavy lifts longer and isolation shorter', () => {
+    expect(restFor('Squat', 'squat', [2, 5], s)).toEqual({ seconds: 180, kind: 'heavy' });
+    expect(restFor('Bench Press', 'bench-press', [6, 8], s).seconds).toBe(150);
+    expect(restFor('Barbell Curl', 'barbell-curl', [12, 15], s)).toEqual({ seconds: 60, kind: 'isolation' });
+    expect(restFor('Dips', 'dips', [9, 11], s)).toEqual({ seconds: 90, kind: 'compound' });
+  });
+  it('uses your own rest first, and plain rest when smart rest is off', () => {
+    expect(restFor('Squat', 'squat', [2, 5], { ...s, restByLift: { squat: 200 } })).toEqual({ seconds: 200, kind: 'yours' });
+    expect(restFor('Squat', 'squat', [2, 5], { ...s, smartRest: false }).seconds).toBe(90);
+  });
+  it('treats the dip machine as plates on both sides', () => {
+    expect(isTwoSided('Machine Dip')).toBe(true);
+    expect(isTwoSided('Dips')).toBe(false);
+    expect(equipOf('machine-dip', 'Machine Dip')).toBe('plates');
+    expect(plateMath(140, 0).perSide).toEqual([45, 25]);
+  });
+});

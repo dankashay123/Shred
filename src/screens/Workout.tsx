@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
-import { BAR, GYM, equipOf, snapLoad, stepFor, stepLoad } from '../lib/gear';
+import { BAR, GYM, equipOf, isTwoSided, snapLoad, stepFor, stepLoad } from '../lib/gear';
+import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
-import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
+import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
@@ -123,6 +124,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   // ---------- timers ----------
   const remaining = session.timer ? (session.timer.endsAt - now) / 1000 : 0;
   const lastCue = useRef<number | null>(null);
+  const [late, setLate] = useState<{ by: number; at: number } | null>(null);
   const finishing = useRef<number | null>(null);
 
   useEffect(() => {
@@ -137,6 +139,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       finishing.current = t.endsAt;
       lastCue.current = null;
       if (settings.sound) cue.go();
+      // Came back after the rest ran out (the phone pauses the app in the background): say how long ago.
+      if (t.kind === 'rest' && remaining < -5) setLate({ by: Math.round(-remaining), at: Date.now() });
       void endTimer();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,8 +152,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }
 
   const startRest = (sets: SetLog[], cursor: number) => {
-    const total = settings.restSeconds;
-    return update({ sets, cursor, drop: null, timer: { kind: 'rest', endsAt: Date.now() + total * 1000, total, label: 'Rest' } });
+    const r = restFor(perfName, perfKey, ex.reps, settings);
+    setLate(null);
+    return update({ sets, cursor, drop: null, timer: { kind: 'rest', endsAt: Date.now() + r.seconds * 1000, total: r.seconds, label: perfName, key: perfKey, why: restWhy[r.kind] } });
   };
 
   // ---------- logging ----------
@@ -234,6 +239,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const openEdit = (i: number) => setSheet({ edit: i });
 
   const barbell = equip === 'barbell';
+  const twoSided = isTwoSided(perfName);
+  const plateBar = twoSided ? 0 : bar;
   const plates = [...gear.plates].sort((a, b) => b - a);
   const showWarmup = !exDone && logged.length === 0 && workout.focus === 'Multi-joint' && weight > 0
     && (session.cursor === 0 || ex.reps[1] <= 8);
@@ -254,28 +261,49 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     const nextEx = exercises[session.cursor];
     const nextSet = setsFor(nextEx).length + 1;
     const last = session.sets[session.sets.length - 1];
+    const key = t.kind === 'rest' ? t.key : undefined;
+    /** Change this rest by `d` seconds, and remember it for this lift next time. */
+    const adjust = (d: number) => {
+      const total = Math.max(15, t.total + d);
+      const endsAt = t.endsAt + (total - t.total) * 1000;
+      void update({ timer: { ...t, endsAt, total } });
+      if (key) void saveSettings({ restByLift: { ...settings.restByLift, [key]: total } });
+    };
+    const sameLift = last && isExercise(last, perfKey);
+    const showSame = sameLift && (weight !== last.weight || reps !== last.reps);
+    const own = key ? settings.restByLift[key] : undefined;
     return (
       <div className="takeover rest">
         <div className="lab">Rest</div>
         <div className="what">{last ? <>Nice set.<br /><span style={{ opacity: 0.6 }}>{last.weight || 'BW'} × {last.reps}</span></> : 'Breathe.'}</div>
         <div className="center">
-          <Ring fraction={remaining / t.total}>
+          <Ring fraction={Math.max(0, remaining) / t.total}>
             <div>
-              <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(remaining)}</div>
-              <div className="lab" style={{ marginTop: 6 }}>Rest</div>
+              <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(Math.max(0, remaining))}</div>
+              <div className="lab" style={{ marginTop: 6 }}>{formatClock(t.total)} · {t.kind === 'rest' ? t.why : 'rest'}</div>
             </div>
           </Ring>
         </div>
         <div className="actions">
-          <button className="tbtn" onClick={() => update({ timer: { ...t, endsAt: t.endsAt + 15000, total: t.total + 15 } })}>
-            <Icon name="plus" size={20} /> 15 s
-          </button>
+          <button className="tbtn" aria-label="15 seconds less" onClick={() => adjust(-15)}>− 15 s</button>
+          <button className="tbtn" aria-label="15 seconds more" onClick={() => adjust(15)}><Icon name="plus" size={20} /> 15 s</button>
           <button className="tbtn" onClick={() => { finishing.current = t.endsAt; void endTimer(); }}>
             <Icon name="skip" size={18} /> Skip
           </button>
         </div>
-        <div className="next">
-          Up next: <b>{nameOf(nextEx)}</b> · Set {nextSet} · {fmtRange(nextEx.reps)}
+        {own != null && t.kind === 'rest' && (
+          <div className="restnote">
+            {t.label} rests {formatClock(own)} from now on.
+            <button className="linkbtn" onClick={() => { const r = { ...settings.restByLift }; delete r[key!]; void saveSettings({ restByLift: r }); }}>Use default</button>
+          </div>
+        )}
+        <div className="nextset">
+          <div>
+            <div className="lab">Up next · Set {nextSet} · {fmtRange(nextEx.reps)}</div>
+            <b>{nameOf(nextEx)}</b>
+            <div className="ready">Ready: {weight || 'BW'} × {reps}</div>
+          </div>
+          {showSame && <button className="tbtn same" onClick={() => { setWeight(last.weight); setReps(last.reps); }}>Same again<small>{last.weight || 'BW'} × {last.reps}</small></button>}
         </div>
         <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 4 }} onClick={restartSet}>
           <Icon name="undo" size={14} /> Restart set · redo {last?.name ?? 'last set'}
@@ -357,6 +385,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
               </button>
             </div>
           </div>
+          {late && now - late.at < 15000 && <div className="latebar">Rest ended {formatClock(late.by)} ago. Ready when you are.</div>}
           <h1 className={`exname ${longName ? 'long' : ''}`}>{nameOf(ex)}</h1>
           {session.swaps[ex.id] && <div className="hint" style={{ marginTop: 0 }}>Swapped for {ex.name}</div>}
 
@@ -425,7 +454,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           )}
           {!exDone && !dropHere && <EffortPicker value={rir} onChange={setRir} />}
 
-          {!exDone && barbell && weight > 0 && <Plates weight={weight} bar={bar} plates={plates} />}
+          {!exDone && (barbell || twoSided) && weight > 0 && <Plates weight={weight} bar={plateBar} plates={plates} />}
 
           {showWarmup && (
             <details className="card warmup">
@@ -437,7 +466,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 {warm.map((w, i) => (
                   <div className="wurow" key={i}>
                     <span>{w.weight} lb × {w.reps}</span>
-                    {barbell && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, bar, plates)}</span>}
+                    {(barbell || twoSided) && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, plateBar, plates)}</span>}
                   </div>
                 ))}
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests between warm-up sets.</div>
@@ -678,14 +707,14 @@ function DropStage({ name, drop, onStage2, onFinish, onRestart, snap, next, step
 
 const plateText = (w: number, bar: number, plates: number[]) => {
   const m = plateMath(w, bar, plates);
-  return m.perSide.length ? `${m.perSide.join(' + ')} / side` : 'empty bar';
+  return m.perSide.length ? `${m.perSide.join(' + ')} / side` : bar ? 'empty bar' : 'no plates';
 };
 
 function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
   const m = plateMath(weight, bar, plates);
   return (
     <div className="platebar">
-      <span>{bar} lb bar{m.perSide.length ? ' + each side:' : ''}</span>
+      <span>{bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
       {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
       {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
     </div>

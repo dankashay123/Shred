@@ -624,6 +624,13 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
 
 /* ---------- workout extras ---------- */
 
+.restnote { text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 10px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.nextset { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }
+.nextset b { font-size: 15px; display: block; margin-top: 4px; }
+.nextset .ready { font-family: var(--mono); font-size: 12px; opacity: 0.75; margin-top: 4px; }
+.tbtn.same { flex: none; width: auto; padding: 0 16px; height: 56px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.tbtn.same small { font-family: var(--mono); font-size: 11px; opacity: 0.7; letter-spacing: 0; text-transform: none; }
+.latebar { margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; font-size: 13px; border: 1px solid rgba(255, 200, 87, 0.35); background: rgba(255, 200, 87, 0.08); color: var(--gold); }
 .platebar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 12px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--muted); }
 .plate {
   display: inline-grid; place-items: center;
@@ -1025,3 +1032,4 @@ textarea.textin { font-family: var(--body); }
 .pcstrip button span { display: block; font-family: var(--mono); font-size: 8.5px; padding: 3px 0; text-align: center; }
 .pcstrip button.on { border-color: #d4c8ff; box-shadow: 0 0 12px -2px var(--glow); color: var(--ink); }
 .pcstrip button.other { opacity: 0.35; }
+.takeover.rest .actions { grid-template-columns: 1fr 1fr 1fr; }

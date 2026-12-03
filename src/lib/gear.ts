@@ -13,11 +13,15 @@ export const GYM: Gear = { plates: [45, 35, 25, 10, 5, 2.5], dbStep: 5, dbMax: 1
 export const DEFAULT_GEAR = GYM;
 export const BAR = 45;
 
+/** Plate-loaded machines with no bar, loaded the same on both sides (LA Fitness dip machine). */
+export const isTwoSided = (name: string) => /\bdips?\b/i.test(name) && /machine|plate|loaded/i.test(name);
+
 /** How an exercise is loaded. */
 export type Equip = 'barbell' | 'plates' | 'dumbbell' | 'stack' | 'other';
 
 export function equipOf(id: string, name: string): Equip {
   const n = name.toLowerCase();
+  if (isTwoSided(name)) return 'plates';
   if (/dumbbell|\bdb\b|kettlebell|goblet|lunge|step-?up/.test(n)) return 'dumbbell';
   if (/smith|leg press|hack squat|hip thrust|t-bar|plate/.test(n)) return 'plates';
   if (/cable|machine|pulldown|pressdown|push-?down|crossover|rope|pec deck|leg curl|leg extension|seated calf|lat pull|row machine|face pull|woodchop|calf raise/.test(n)) return 'stack';
