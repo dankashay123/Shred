@@ -1,0 +1,85 @@
+import Dexie, { type Table } from 'dexie';
+
+export interface Stage { weight: number; reps: number }
+
+export interface SetLog {
+  exerciseId: string; // program id (stable even if swapped)
+  name: string; // what was actually performed
+  set: number; // 1-based
+  weight: number;
+  reps: number;
+  stages?: Stage[]; // rest-pause dropset: stage 2 and 3
+  at: number;
+}
+
+export type Timer =
+  | { kind: 'cardio'; endsAt: number; total: number; label: string }
+  | { kind: 'pause'; endsAt: number; total: number; label: string };
+
+export interface DropState { stage: 2 | 3; stages: Stage[]; weight: number; reps: number }
+
+export interface Session {
+  id?: number;
+  week: number;
+  workout: number;
+  startedAt: number;
+  finishedAt?: number;
+  sets: SetLog[];
+  swaps: Record<string, string>;
+  cursor: number; // current exercise index
+  timer: Timer | null;
+  drop: DropState | null;
+  cardioSeconds: number;
+  cardioDone: string[];
+}
+
+export interface KV { key: string; value: unknown }
+
+class ShredDB extends Dexie {
+  sessions!: Table<Session, number>;
+  kv!: Table<KV, string>;
+  constructor() {
+    super('shred');
+    this.version(1).stores({
+      sessions: '++id, [week+workout], startedAt, finishedAt',
+      kv: 'key',
+    });
+  }
+}
+
+export const db = new ShredDB();
+
+export interface Settings {
+  cardioSeconds: number;
+  favorites: string[];
+  sound: boolean;
+  lastBackupAt: number | null;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  cardioSeconds: 60,
+  favorites: [],
+  sound: true,
+  lastBackupAt: null,
+};
+
+export async function getSettings(): Promise<Settings> {
+  const row = await db.kv.get('settings');
+  return { ...DEFAULT_SETTINGS, ...((row?.value as Partial<Settings>) ?? {}) };
+}
+
+export async function saveSettings(patch: Partial<Settings>) {
+  const cur = await getSettings();
+  await db.kv.put({ key: 'settings', value: { ...cur, ...patch } });
+}
+
+/** Ask iOS/Safari not to evict our data. Installed home-screen apps are normally granted this. */
+export async function requestPersistence(): Promise<boolean | null> {
+  try {
+    if (!navigator.storage?.persist) return null;
+    if (await navigator.storage.persisted()) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return null;
+  }
+}
