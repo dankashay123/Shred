@@ -55,9 +55,9 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
   const totals = done.reduce(
     (t, s) => {
       const st = sessionStats(s);
-      return { sets: t.sets + st.sets, volume: t.volume + st.volume, cardio: t.cardio + s.cardioSeconds };
+      return { sets: t.sets + st.sets, volume: t.volume + st.volume, min: t.min + st.minutes };
     },
-    { sets: 0, volume: 0, cardio: 0 },
+    { sets: 0, volume: 0, min: 0 },
   );
   const custom = settings.track === 'custom';
   const unique = new Set(done.filter((s) => roundOf(s) === round && (s.plan === 'custom') === custom).map((s) => `${s.week}-${s.workout}`)).size;
@@ -81,7 +81,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
 
       <div className="stats">
         <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}{!custom && <small>/{TOTAL_WORKOUTS}</small>}</div></div>
-        <div className="stat"><div className="eyebrow">Cardio accel.</div><div className="v">{Math.round(totals.cardio / 60)}<small>min</small></div></div>
+        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{(totals.min / 60).toFixed(1)}<small>h</small></div></div>
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
@@ -133,7 +133,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
               <span className="nm">
                 {roundOf(s) > 1 ? `R${roundOf(s)} · ` : ''}{shortLabelFor(s)} · {workoutFor(s).title}
                 <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>
-                  {s.skipped ? `${fmtDate(s.startedAt)} · Skipped` : `${fmtDate(s.startedAt)} · ${st.minutes} min · ${st.sets} sets · ${Math.round(st.cardioMin)} min cardio`}
+                  {s.skipped ? `${fmtDate(s.startedAt)} · Skipped` : `${fmtDate(s.startedAt)} · ${st.minutes} min · ${st.sets} sets`}
                 </div>
               </span>
               <span className="faint" style={{ fontSize: 13 }}>Edit</span>

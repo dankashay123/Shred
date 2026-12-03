@@ -14,7 +14,8 @@ export interface SetLog {
 }
 
 export type Timer =
-  | { kind: 'cardio'; endsAt: number; total: number; label: string }
+  | { kind: 'rest'; endsAt: number; total: number; label: string }
+  | { kind: 'cardio'; endsAt: number; total: number; label: string } // old sessions only
   | { kind: 'pause'; endsAt: number; total: number; label: string };
 
 export interface DropState { stage: 2 | 3; stages: Stage[]; weight: number; reps: number }
@@ -84,7 +85,8 @@ class ShredDB extends Dexie {
 export const db = new ShredDB();
 
 export interface Settings {
-  cardioSeconds: number;
+  restSeconds: number; // rest timer between sets
+  cardioSeconds: number; // old: cardio acceleration length
   favorites: string[];
   sound: boolean;
   lastBackupAt: number | null;
@@ -109,6 +111,7 @@ export const today = () => {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  restSeconds: 90,
   cardioSeconds: 60,
   favorites: [],
   sound: true,

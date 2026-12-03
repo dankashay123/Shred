@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { CARDIO_OPTIONS } from '../data/program';
 import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { exportCsv } from '../lib/csv';
@@ -7,52 +6,25 @@ import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
 import { PhotoLockCard } from '../components/PhotoLock';
 
-const DURATIONS = [30, 45, 60, 75, 90];
+const DURATIONS = [45, 60, 90, 120, 180];
+const dur = (d: number) => (d < 60 ? `${d}s` : d % 60 ? `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}` : `${d / 60} min`);
 
 export function SettingsScreen({ settings, persisted, sessionCount }: { settings: Settings; persisted: boolean | null; sessionCount: number }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [movesOpen, setMovesOpen] = useState(false);
-  const toggleFav = (c: string) => {
-    const favs = settings.favorites.includes(c) ? settings.favorites.filter((f) => f !== c) : [...settings.favorites, c];
-    void saveSettings({ favorites: favs });
-  };
-
   return (
     <div className="screen">
       <div className="topline"><h1 className="h1">Settings</h1></div>
 
-      <div className="h2" style={{ marginTop: 0 }}>Cardio acceleration</div>
+      <div className="h2" style={{ marginTop: 0 }}>Rest timer</div>
       <div className="card">
-        <div className="eyebrow" style={{ marginBottom: 10 }}>Duration between sets</div>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Rest between sets</div>
         <div className="seg">
           {DURATIONS.map((d) => (
-            <button key={d} className={settings.cardioSeconds === d ? 'on' : ''} onClick={() => saveSettings({ cardioSeconds: d })}>{d}s</button>
+            <button key={d} className={settings.restSeconds === d ? 'on' : ''} onClick={() => saveSettings({ restSeconds: d })}>{dur(d)}</button>
           ))}
         </div>
-        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>The plan calls for 60 s. If you're new to it, start at 30 s and work up.</p>
-      </div>
-
-      <div className="card">
-        <div className="spread">
-          <button className="spread" style={{ flex: 1, textAlign: 'left' }} aria-expanded={movesOpen} onClick={() => setMovesOpen(!movesOpen)}>
-            <div>
-              <div className="eyebrow">Your moves</div>
-              <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-                {settings.favorites.length ? `Rotating ${settings.favorites.length} picks` : `None picked, so all ${CARDIO_OPTIONS.length} rotate`}
-              </div>
-            </div>
-            <span className="muted" style={{ display: 'flex', transform: movesOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}><Icon name="down" size={18} /></span>
-          </button>
-          {movesOpen && settings.favorites.length > 0 && <button className="chip" style={{ marginLeft: 10 }} onClick={() => saveSettings({ favorites: [] })}>Clear</button>}
-        </div>
-        {movesOpen && (
-          <div className="chips" style={{ marginTop: 12 }}>
-            {CARDIO_OPTIONS.map((c) => (
-              <button key={c} className={settings.favorites.includes(c) ? 'on' : ''} onClick={() => toggleFav(c)}>{c}</button>
-            ))}
-          </div>
-        )}
+        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Starts by itself after each set. Add 15 s or skip it any time. 60–90 s suits most sets; go longer on heavy compound lifts.</p>
       </div>
 
       <div className="card spread">

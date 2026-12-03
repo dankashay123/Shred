@@ -26,7 +26,7 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
         </div>
         <div className="stats" style={{ marginTop: 20 }}>
           <div className="stat"><div className="eyebrow">Time</div><div className="v">{st.minutes}<small>min</small></div></div>
-          <div className="stat"><div className="eyebrow">Cardio</div><div className="v">{Math.round(st.cardioMin)}<small>min</small></div></div>
+          <div className="stat"><div className="eyebrow">Reps</div><div className="v">{session.sets.reduce((a, x) => a + x.reps, 0)}</div></div>
           <div className="stat"><div className="eyebrow">Sets</div><div className="v">{st.sets}</div></div>
           <div className="stat"><div className="eyebrow">Volume</div><div className="v">{st.volume.toLocaleString()}<small>lb</small></div></div>
         </div>
