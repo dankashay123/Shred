@@ -88,6 +88,7 @@ export interface Settings {
   restSeconds: number; // rest timer between sets
   smartRest: boolean; // longer rests for heavy compound lifts, shorter for isolation
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
+  favSwaps: string[]; // swap options you've starred: listed first everywhere
   backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken
   loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)
   favorites: string[];
@@ -119,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   restByLift: {},
   loadAs: {},
   backups: {},
+  favSwaps: [],
   favorites: [],
   sound: true,
   lastBackupAt: null,
