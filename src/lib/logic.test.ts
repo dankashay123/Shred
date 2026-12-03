@@ -66,3 +66,12 @@ describe('suggestWeight history', () => {
     expect(suggestWeight(hist, 'dips', [9, 11])!.weight).toBe(45);
   });
 });
+
+describe('rounds', () => {
+  it('position only counts workouts from the current round', () => {
+    const r1 = [1, 2, 3, 4, 5, 6].flatMap((w) => [1, 2, 3, 4, 5, 6].map((i) => mk({ id: w * 10 + i, week: w, workout: i })));
+    expect(position(r1, 1).finished).toBe(true);
+    expect(position(r1, 2)).toMatchObject({ week: 1, workout: 1, doneCount: 0, finished: false });
+    expect(position([...r1, mk({ id: 999, round: 2 })], 2)).toMatchObject({ week: 1, workout: 2 });
+  });
+});

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { TOTAL_WORKOUTS, getWorkout } from '../data/program';
-import { db, type Session } from '../lib/db';
+import { db, roundOf, type Session } from '../lib/db';
+import { SetEditor, removeSet } from '../components/SetEditor';
 import { e1rm, sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
 
@@ -26,10 +27,13 @@ function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: n
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-export function Progress({ sessions }: { sessions: Session[] }) {
+export function Progress({ sessions, round, canReopen, onReopen }: { sessions: Session[]; round: number; canReopen: boolean; onReopen: (id: number) => void }) {
   const done = useMemo(() => sessions.filter((s) => s.finishedAt).sort((a, b) => a.startedAt - b.startedAt), [sessions]);
   const [exOpen, setExOpen] = useState<ExHistory | null>(null);
-  const [sesOpen, setSesOpen] = useState<Session | null>(null);
+  const [sesId, setSesId] = useState<number | null>(null);
+  const [editIdx, setEditIdx] = useState<number | null>(null);
+  const sesOpen = sesId != null ? sessions.find((s) => s.id === sesId) ?? null : null;
+  const closeSes = () => { setSesId(null); setEditIdx(null); };
 
   const totals = done.reduce(
     (t, s) => {
@@ -38,7 +42,7 @@ export function Progress({ sessions }: { sessions: Session[] }) {
     },
     { sets: 0, volume: 0, cardio: 0 },
   );
-  const unique = new Set(done.map((s) => `${s.week}-${s.workout}`)).size;
+  const unique = new Set(done.filter((s) => roundOf(s) === round).map((s) => `${s.week}-${s.workout}`)).size;
 
   const exercises = useMemo(() => {
     const map = new Map<string, ExHistory>();
@@ -63,7 +67,7 @@ export function Progress({ sessions }: { sessions: Session[] }) {
       <div className="topline"><h1 className="h1">Progress</h1></div>
 
       <div className="stats">
-        <div className="stat"><div className="eyebrow">Workouts</div><div className="v">{unique}<small>/{TOTAL_WORKOUTS}</small></div></div>
+        <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}<small>/{TOTAL_WORKOUTS}</small></div></div>
         <div className="stat"><div className="eyebrow">Cardio accel.</div><div className="v">{Math.round(totals.cardio / 60)}<small>min</small></div></div>
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
@@ -94,13 +98,14 @@ export function Progress({ sessions }: { sessions: Session[] }) {
         [...done].reverse().map((s) => {
           const st = sessionStats(s);
           return (
-            <button key={s.id} className="exrow" onClick={() => setSesOpen(s)}>
+            <button key={s.id} className="exrow" onClick={() => setSesId(s.id!)}>
               <span className="nm">
-                W{s.week} · {getWorkout(s.week, s.workout).title}
+                {roundOf(s) > 1 ? `R${roundOf(s)} · ` : ''}W{s.week} · {getWorkout(s.week, s.workout).title}
                 <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>
-                  {fmtDate(s.startedAt)} · {st.minutes} min · {st.sets} sets · {Math.round(st.cardioMin)} min cardio
+                  {s.skipped ? `${fmtDate(s.startedAt)} · Skipped` : `${fmtDate(s.startedAt)} · ${st.minutes} min · ${st.sets} sets · ${Math.round(st.cardioMin)} min cardio`}
                 </div>
               </span>
+              <span className="faint" style={{ fontSize: 13 }}>Edit</span>
             </button>
           );
         })
@@ -122,23 +127,47 @@ export function Progress({ sessions }: { sessions: Session[] }) {
         )}
       </Sheet>
 
-      <Sheet open={!!sesOpen} onClose={() => setSesOpen(null)} title={sesOpen ? `Week ${sesOpen.week} · Workout ${sesOpen.workout}` : ''}>
-        {sesOpen && (
+      <Sheet open={!!sesOpen} onClose={closeSes} title={sesOpen ? `Week ${sesOpen.week} · Workout ${sesOpen.workout}` : ''}>
+        {sesOpen && editIdx != null && sesOpen.sets[editIdx] ? (
+          <SetEditor
+            key={editIdx}
+            set={sesOpen.sets[editIdx]}
+            onCancel={() => setEditIdx(null)}
+            onSave={async (edited) => {
+              await db.sessions.update(sesOpen.id!, { sets: sesOpen.sets.map((x, i) => (i === editIdx ? edited : x)) });
+              setEditIdx(null);
+            }}
+            onDelete={async () => {
+              if (!confirm('Delete this set?')) return;
+              await db.sessions.update(sesOpen.id!, { sets: removeSet(sesOpen.sets, editIdx) });
+              setEditIdx(null);
+            }}
+          />
+        ) : sesOpen && (
           <>
             <div className="muted" style={{ fontSize: 14, marginTop: -8, marginBottom: 10 }}>
               {new Date(sesOpen.startedAt).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+              {sesOpen.skipped ? ' · Skipped' : ' · Tap a set to fix it'}
             </div>
             {sesOpen.sets.map((x, i) => (
-              <div key={i} className="exrow" style={{ cursor: 'default', padding: '9px 0' }}>
+              <button key={i} className="exrow" style={{ padding: '10px 0' }} onClick={() => setEditIdx(i)}>
                 <span className="nm" style={{ fontSize: 14 }}>{x.name} <span className="faint">· set {x.set}</span></span>
                 <span className="num" style={{ fontSize: 14, fontWeight: 600 }}>
                   {x.weight || 'BW'} × {x.reps}{x.stages?.length ? ` → ${x.stages.map((s) => `${s.weight || 'BW'}×${s.reps}`).join(' → ')}` : ''}
                 </span>
-              </div>
+              </button>
             ))}
-            <button className="btn sm danger" style={{ marginTop: 18 }} onClick={async () => {
-              if (confirm('Delete this workout from history?')) { await db.sessions.delete(sesOpen.id!); setSesOpen(null); }
-            }}>Delete workout</button>
+            <div className="stack" style={{ marginTop: 18 }}>
+              <button className="btn sm ghost" disabled={!canReopen} onClick={() => {
+                if (!confirm(sesOpen.skipped ? 'Do this workout now instead of skipping it?' : 'Reopen this workout to log more sets?')) return;
+                onReopen(sesOpen.id!);
+                closeSes();
+              }}>{sesOpen.skipped ? 'Do it now' : 'Reopen to add sets'}</button>
+              {!canReopen && <div className="faint" style={{ fontSize: 12.5, textAlign: 'center' }}>Finish or discard the workout in progress first.</div>}
+              <button className="btn sm danger" onClick={async () => {
+                if (confirm('Delete this workout from history? It will count as not done.')) { await db.sessions.delete(sesOpen.id!); closeSes(); }
+              }}>Delete workout</button>
+            </div>
           </>
         )}
       </Sheet>

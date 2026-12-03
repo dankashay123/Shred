@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Ring } from '../components/Ring';
 import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
+import { SetEditor, removeSet } from '../components/SetEditor';
 
 const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
 
@@ -152,17 +153,11 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   // ---------- sheets ----------
   const [sheet, setSheet] = useState<null | 'list' | 'swap' | { edit: number }>(null);
   const [swapName, setSwapName] = useState('');
-  const [editW, setEditW] = useState(0);
-  const [editR, setEditR] = useState(0);
+  const openEdit = (i: number) => setSheet({ edit: i });
 
-  const openEdit = (i: number) => {
-    const s = session.sets[i];
-    setEditW(s.weight);
-    setEditR(s.reps);
-    setSheet({ edit: i });
-  };
-
-  const elapsed = formatClock((now - session.startedAt) / 1000);
+  const elapsedSec = (now - session.startedAt) / 1000;
+  // Reopened older workouts would show a meaningless clock, so hide it past 6 hours.
+  const elapsed = elapsedSec < 6 * 3600 ? formatClock(elapsedSec) : 'Reopened';
   const longName = nameOf(ex).length > 22;
 
   // ---------- render: timers ----------
@@ -344,6 +339,13 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           );
         })}
         <div className="stack" style={{ marginTop: 18 }}>
+          <button className="btn sm ghost" onClick={async () => {
+            if (!confirm('Restart this workout from the first set? Everything logged so far will be cleared.')) return;
+            await update({ sets: [], cursor: 0, cardioSeconds: 0, cardioDone: [], timer: null, drop: null, swaps: {}, startedAt: Date.now() });
+            setSheet(null);
+          }}>
+            Restart workout
+          </button>
           <button className="btn sm ghost" onClick={() => { if (confirm('Finish now? Unlogged sets will be left blank.')) void finishWorkout(); }}>
             Finish workout now
           </button>
@@ -383,25 +385,19 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       <Sheet open={typeof sheet === 'object' && sheet !== null} onClose={() => setSheet(null)} title="Edit set">
         {typeof sheet === 'object' && sheet !== null && (
           <>
-            <div className="steppers" style={{ marginTop: 0 }}>
-              <Stepper label="Weight · lb" value={editW} onChange={setEditW} step={5} decimal />
-              <Stepper label="Reps" value={editR} onChange={setEditR} step={1} />
-            </div>
-            <div className="stack" style={{ marginTop: 14 }}>
-              <button className="btn sm" onClick={() => {
-                const sets = session.sets.map((s, i) => (i === sheet.edit ? { ...s, weight: editW, reps: editR } : s));
-                void update({ sets });
+            <SetEditor
+              key={sheet.edit}
+              set={session.sets[sheet.edit]}
+              onSave={(edited) => {
+                void update({ sets: session.sets.map((x, i) => (i === sheet.edit ? edited : x)) });
                 setSheet(null);
-              }}>Save</button>
-              <button className="btn sm danger" onClick={() => {
+              }}
+              onDelete={() => {
                 const removed = session.sets[sheet.edit];
-                const sets = session.sets
-                  .filter((_, i) => i !== sheet.edit)
-                  .map((s) => (s.exerciseId === removed.exerciseId && s.set > removed.set ? { ...s, set: s.set - 1 } : s));
-                void update({ sets, cursor: exercises.findIndex((e) => e.id === removed.exerciseId) });
+                void update({ sets: removeSet(session.sets, sheet.edit), cursor: exercises.findIndex((e) => e.id === removed.exerciseId) });
                 setSheet(null);
-              }}>Delete set</button>
-            </div>
+              }}
+            />
           </>
         )}
       </Sheet>

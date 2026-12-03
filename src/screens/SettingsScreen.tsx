@@ -89,13 +89,26 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         {msg && <div className="muted" style={{ fontSize: 14, textAlign: 'center' }}>{msg}</div>}
       </div>
 
+      <div className="h2">Program</div>
+      <div className="card stack">
+        <div style={{ fontSize: 14, lineHeight: 1.45 }}>
+          You're on <b>round {settings.round}</b>. Starting over takes you back to week 1, workout 1. Past workouts stay in your history, and weight suggestions still use them.
+        </div>
+        <button className="btn sm ghost" onClick={async () => {
+          if (!confirm(`Start round ${settings.round + 1} from week 1? Your history is kept.`)) return;
+          await saveSettings({ round: settings.round + 1 });
+          setMsg(`Round ${settings.round + 1} started.`);
+        }}>Start over from week 1</button>
+      </div>
+
       <div className="h2">Danger zone</div>
       <button className="btn sm danger" onClick={async () => {
-        if (!confirm('Erase all workouts and restart the program from week 1?')) return;
+        if (!confirm('Erase ALL workouts and history? This cannot be undone.')) return;
         if (!confirm('Really erase everything? Make a backup first if you might want it.')) return;
         await db.sessions.clear();
-        setMsg('Program reset.');
-      }}><Icon name="trash" size={18} /> Restart program</button>
+        await saveSettings({ round: 1 });
+        setMsg('All data erased.');
+      }}><Icon name="trash" size={18} /> Erase all data</button>
 
       <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · data never leaves this phone</p>
     </div>

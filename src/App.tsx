@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings, requestPersistence, type Session } from './lib/db';
 import { unlockAudio } from './lib/feedback';
+import { getWorkout } from './data/program';
 import { Icon } from './components/Icon';
 import { Home } from './screens/Home';
 import { Program } from './screens/Program';
@@ -39,13 +40,27 @@ export default function App() {
     unlockAudio();
     const s: Session = {
       week, workout, startedAt: Date.now(), sets: [], swaps: {}, cursor: 0,
-      timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+      timer: null, drop: null, cardioSeconds: 0, cardioDone: [], round: settings!.round,
     };
     await db.sessions.add(s);
     setInWorkout(true);
   }
 
-  if (summary) return <Summary session={summary} all={sessions} onClose={() => { setSummaryId(null); setTab('home'); }} />;
+  async function reopen(id: number) {
+    const s = sessions!.find((x) => x.id === id);
+    if (!s || active) return;
+    const w = getWorkout(s.week, s.workout).exercises;
+    const firstOpen = w.findIndex((e) => s.sets.filter((x) => x.exerciseId === e.id).length < e.sets);
+    await db.sessions.update(id, {
+      finishedAt: undefined, skipped: undefined, timer: null, drop: null,
+      cursor: firstOpen >= 0 ? firstOpen : 0,
+      ...(s.skipped ? { startedAt: Date.now() } : {}),
+    });
+    unlockAudio();
+    setInWorkout(true);
+  }
+
+  if (summary) return <Summary session={summary} all={sessions} round={settings.round} onClose={() => { setSummaryId(null); setTab('home'); }} />;
 
   if (active && inWorkout) {
     return (
@@ -66,8 +81,8 @@ export default function App() {
           <Home sessions={sessions} active={active} settings={settings} persisted={persisted}
             onStart={start} onResume={() => { unlockAudio(); setInWorkout(true); }} />
         )}
-        {tab === 'program' && <Program sessions={sessions} />}
-        {tab === 'progress' && <Progress sessions={sessions} />}
+        {tab === 'program' && <Program sessions={sessions} round={settings.round} />}
+        {tab === 'progress' && <Progress sessions={sessions} round={settings.round} canReopen={!active} onReopen={reopen} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>
       <nav className="tabbar">
