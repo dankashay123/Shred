@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { db, type Session, type SetLog } from '../lib/db';
+import { db, getSettings, type Session, type SetLog } from '../lib/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { StandingLine } from './Standards';
 import { exerciseHistory, plateauOf, type HistPoint, type Plateau } from '../lib/history';
 import { REP_BUCKETS, bucketLabel } from '../lib/stats';
 import { effortLabel } from './Effort';
@@ -57,6 +59,7 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
   open: boolean; onClose: () => void; name: string; exKey: string; sessions: Session[]; exerciseId?: string;
 }) {
   const [edit, setEdit] = useState<{ sid: number; idx: number } | null>(null);
+  const settings = useLiveQuery(() => getSettings(), []);
   const points = exerciseHistory(sessions, exKey);
   const plateau = plateauOf(points, exerciseId);
   const all = points.flatMap((p) => p.sets.filter((x) => x.weight > 0 && x.reps > 0));
@@ -89,6 +92,7 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
             <div><div className="eyebrow">Best ever</div><div className="v">{Math.round(top!.e1)}<small>lb</small></div></div>
             <div><div className="eyebrow">Change</div><div className="v">{points.length > 1 ? `${last.e1 >= first.e1 ? '+' : '−'}${Math.abs(Math.round(((last.e1 - first.e1) / first.e1) * 100))}` : '—'}<small>%</small></div></div>
           </div>
+          <StandingLine exKey={exKey} e1={Math.max(...points.filter((p) => p.session.startedAt > Date.now() - 56 * 864e5).map((p) => p.e1), 0) || last.e1} settings={settings} />
           <Chart points={points} />
           {plateau && <PlateauCard p={plateau} />}
 

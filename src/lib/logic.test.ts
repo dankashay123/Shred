@@ -450,3 +450,60 @@ describe('lift history and plateaus', () => {
     expect(workoutResults(prev, [prev, now])[0].prev).toBeNull();
   });
 });
+
+import { abPosition, absAsSessions, weekStart, type AbSession } from './abs';
+import { weekReview } from './review';
+import { standingFor, STANDARDS } from './standards';
+import { absCsv } from './csv';
+import { DEFAULT_SETTINGS } from './db';
+
+describe('abs extra credit', () => {
+  const now = new Date(2026, 11, 10, 18).getTime(); // a Thursday
+  const ab = (i: number, kind: 1 | 2, extra: Partial<AbSession> = {}): AbSession => ({ id: i, kind, startedAt: now - (10 - i) * 864e5, finishedAt: now - (10 - i) * 864e5 + 9e5, sets: [{ ex: 'plank', set: 1, seconds: 60, at: 0 }], ...extra });
+  it('alternates the two workouts and counts the week', () => {
+    expect(abPosition([], now)).toMatchObject({ number: 1, week: 1, kind: 1, thisWeek: 0, work: 30 });
+    const p = abPosition([ab(1, 1), ab(5, 2, { work: 30, easy: true }), ab(9, 1)], now);
+    expect(p).toMatchObject({ done: 3, number: 4, week: 2, kind: 2, work: 35 });
+    expect(p.thisWeek).toBe(1); // only day 9 (Wednesday) is in this Mon–Sun week
+  });
+  it('keeps an unfinished session as active', () => {
+    expect(abPosition([{ id: 1, kind: 1, startedAt: now, sets: [] }], now).active?.id).toBe(1);
+  });
+  it('weeks start on Monday', () => {
+    expect(new Date(weekStart(now)).getDay()).toBe(1);
+  });
+  it('feeds ab sets to the muscle map', () => {
+    const s = absAsSessions([ab(1, 1)]);
+    expect(s[0].sets[0].name).toBe('Plank');
+  });
+  it('exports abs to CSV', () => {
+    expect(absCsv([ab(1, 2, { easy: true })])).toContain('Ab Blasting Circuit,Plank,Round 1,,,60,Easy');
+  });
+});
+
+describe('week in review', () => {
+  const start = new Date(2026, 10, 30).getTime(); // Monday
+  const D = 864e5;
+  const s = (day: number, w: number): Session => ({ id: day + 1, week: 1, workout: 1, startedAt: start + day * D, finishedAt: start + day * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 600, cardioDone: [], sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: w, reps: 8, at: start + day * D }] });
+  it('sums the week and compares with the one before', () => {
+    const r = weekReview(start, {
+      sessions: [s(-6, 180), s(1, 190), s(3, 195)], abs: [{ id: 1, kind: 1, startedAt: start + 2 * D, finishedAt: start + 2 * D + 1, sets: [] }],
+      body: [{ at: start - D, weight: 200 }, { at: start + 5 * D, weight: 198 }], days: {}, settings: { ...DEFAULT_SETTINGS, bodyweight: 200 }, checkins: [],
+    });
+    expect(r).toMatchObject({ workouts: 2, prevWorkouts: 1, abs: 1, absGoal: 2, cardioMin: 20 });
+    expect(r.prs.length).toBe(2);
+    expect(r.volumeChange!).toBeGreaterThan(100);
+    expect(r.weight!.to).toBeLessThan(r.weight!.from);
+  });
+});
+
+describe('strength standards', () => {
+  it('places a lift between levels for your body weight', () => {
+    const bench = STANDARDS.find((x) => x.key === 'bench-press')!;
+    const s = standingFor(bench, 230, 200, 'm'); // 1.15× bw
+    expect(s.level).toBe(2);
+    expect(s.next).toEqual({ level: 3, weight: 300 });
+    expect(s.progress).toBeCloseTo(0.3, 1);
+    expect(standingFor(bench, 50, 200, 'm').level).toBe(-1);
+  });
+});

@@ -4,6 +4,8 @@ import { labelFor, planOf } from './plan';
 import { mealPlan, nutriPhase, type DayType } from '../data/nutrition';
 import { PLAN_ITEM_MACROS, kcalOf, sumMacros } from '../data/foods';
 import type { CheckIn } from './checkin';
+import type { AbSession } from './abs';
+import { AB_EXERCISES, AB_WORKOUTS } from '../data/abs';
 
 type Cell = string | number | null | undefined;
 
@@ -37,7 +39,7 @@ export function bodyCsv(body: BodyEntry[]) {
 }
 
 /** Plan week on a given day, from the last 6-week-plan workout before it (for the nutrition phase). */
-function weekOn(day: string, sessions: Session[]) {
+export function weekOn(day: string, sessions: Session[]) {
   const end = new Date(`${day}T23:59:59`).getTime();
   const last = sessions.filter((s) => s.startedAt <= end).sort((a, b) => b.startedAt - a.startedAt)[0];
   return !last ? 1 : planOf(last) === 'custom' ? 6 : last.week;
@@ -62,6 +64,15 @@ export function checkinsCsv(list: CheckIn[]) {
     list.map((c) => [date(c.at), c.weight, c.change, c.rate, c.waist, c.waistChange, c.verdict, c.adjust || null]));
 }
 
+export function absCsv(list: AbSession[]) {
+  const rows: Cell[][] = [];
+  for (const s of [...list].filter((x) => x.finishedAt).sort((a, b) => a.startedAt - b.startedAt)) {
+    const w = AB_WORKOUTS[s.kind].title;
+    for (const x of s.sets) rows.push([date(s.startedAt), w, AB_EXERCISES.find((e) => e.id === x.ex)?.name ?? x.ex, s.kind === 2 ? `Round ${x.set}` : x.set, x.weight || null, x.reps, x.seconds, s.kind === 2 ? (s.easy ? 'Easy' : 'Tough') : null]);
+  }
+  return toCsv(['Date', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps', 'Seconds', 'Felt'], rows);
+}
+
 export async function buildCsvFiles(): Promise<File[]> {
   const [sessions, body, kv] = await Promise.all([db.sessions.toArray(), db.body.toArray(), db.kv.toArray()]);
   const days = kv.filter((r) => r.key.startsWith('day:')).map((r) => ({ day: r.key.slice(4), log: r.value as DayLog }));
@@ -74,6 +85,7 @@ export async function buildCsvFiles(): Promise<File[]> {
     file('body', bodyCsv(body)),
     file('food', foodCsv(days, sessions)),
     file('checkins', checkinsCsv(checkins)),
+    file('abs', absCsv((kv.find((r) => r.key === 'abs')?.value as AbSession[] | undefined) ?? [])),
   ];
 }
 

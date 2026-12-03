@@ -95,6 +95,7 @@ export interface Settings {
   track: 'shred' | 'custom'; // which program the current round follows
   kcalAdjust: number; // calories added (or taken off) at weekly check-ins
   goal: 'cut' | 'maintain'; // what check-ins steer toward
+  sex?: 'm' | 'f'; // which strength standards to compare with (asked when first shown)
 }
 
 /** One extra food logged on a day. Macros are per serving; n = servings. */

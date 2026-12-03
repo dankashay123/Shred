@@ -14,6 +14,9 @@ import { SetEditor, removeSet } from '../components/SetEditor';
 import { sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
 import { ExerciseHistory } from '../components/ExerciseHistory';
+import { absAsSessions, useAbs } from '../lib/abs';
+import { ReviewSheet } from '../components/ReviewSheet';
+import { StandardsCard } from '../components/Standards';
 import { loggedExercises, plateauOf } from '../lib/history';
 
 function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: number }) {
@@ -36,6 +39,8 @@ type View = 'lifts' | 'muscles' | 'body' | 'calendar';
 
 export function Progress({ sessions, settings, canReopen, onReopen, onReport }: { sessions: Session[]; settings: Settings; canReopen: boolean; onReopen: (id: number) => void; onReport: (round: number) => void }) {
   const round = settings.round;
+  const abs = useAbs();
+  const [review, setReview] = useState(false);
   const [view, setView] = useState<View>(() => {
     try { return (localStorage.getItem('shred:progressView') as View) || 'lifts'; } catch { return 'lifts'; }
   });
@@ -69,9 +74,9 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         ))}
       </div>
 
-      {view === 'muscles' && <Muscles sessions={sessions} round={round} />}
+      {view === 'muscles' && <Muscles sessions={[...sessions, ...absAsSessions(abs ?? [], round)]} round={round} />}
       {view === 'body' && <Body sessions={sessions} settings={settings} />}
-      {view === 'calendar' && <Calendar sessions={sessions} round={round} track={settings.track} />}
+      {view === 'calendar' && <Calendar sessions={sessions} round={round} track={settings.track} abs={abs ?? []} />}
       {view === 'lifts' && (<>
 
       <div className="stats">
@@ -80,6 +85,11 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
+
+      <div className="reports">
+        <button className="chip accent" onClick={() => setReview(true)}><Icon name="chart" size={14} /> Week in review</button>
+      </div>
+      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
 
       {roundsWithData(sessions).length > 0 && (
         <div className="reports">
@@ -108,6 +118,9 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
           })}
         </div>
       )}
+
+      <div className="h2">Strength standards</div>
+      <StandardsCard sessions={done} settings={settings} onOpen={(key, name) => setExOpen({ key, name })} />
 
       <div className="h2">History</div>
       {done.length === 0 ? (

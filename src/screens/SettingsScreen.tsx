@@ -86,7 +86,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         <button className="btn sm ghost" onClick={() => fileRef.current?.click()}>Restore from backup</button>
         <button className="btn sm ghost" onClick={async () => {
           const r = await exportCsv();
-          setMsg(r === 'cancelled' ? null : 'Spreadsheets exported: workouts, body, food and check-ins.');
+          setMsg(r === 'cancelled' ? null : 'Spreadsheets exported: workouts, abs, body, food and check-ins.');
         }}><Icon name="share" size={18} /> Export spreadsheets (CSV)</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
