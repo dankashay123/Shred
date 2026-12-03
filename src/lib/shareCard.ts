@@ -2,8 +2,8 @@ import { labelFor, workoutFor } from './plan';
 import type { Session } from './db';
 import { sessionStats } from './logic';
 
-const W = 1080;
-const H = 1350;
+export const W = 1080;
+export const H = 1350;
 
 /** Deterministic pseudo-random so a workout's starfield is always the same. */
 function rng(seed: number) {
@@ -11,7 +11,7 @@ function rng(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, spacing: number) {
+export function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, spacing: number) {
   let cx = x;
   for (const ch of text) {
     ctx.fillText(ch, cx, y);
@@ -19,7 +19,7 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
   }
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   const words = text.split(' ');
   const lines: string[] = [];
   let line = '';
@@ -31,18 +31,8 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   return lines;
 }
 
-export async function drawShareCard(session: Session, prs: { name: string; weight: number; reps: number }[]): Promise<Blob> {
-  await Promise.all([
-    '800 40px Unbounded', '600 60px Unbounded', '200 120px Unbounded', '500 24px "JetBrains Mono"',
-  ].map((f) => document.fonts.load(f).catch(() => null)));
-
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d')!;
-  const st = sessionStats(session);
-  const wo = workoutFor(session);
-
+/** The void background: haze, stars and the black hole, top right. */
+export function paintVoid(ctx: CanvasRenderingContext2D, seed: number) {
   // void
   ctx.fillStyle = '#020203';
   ctx.fillRect(0, 0, W, H);
@@ -51,7 +41,7 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   haze.addColorStop(1, 'rgba(91,33,182,0)');
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, W, H);
-  const r = rng(session.id ?? session.startedAt);
+  const r = rng(seed);
   for (let i = 0; i < 140; i++) {
     ctx.fillStyle = `rgba(${r() > 0.7 ? '212,200,255' : '255,255,255'},${0.15 + r() * 0.55})`;
     ctx.beginPath();
@@ -73,6 +63,22 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   ctx.beginPath();
   ctx.arc(bx, by, br, 0, Math.PI * 2);
   ctx.fill();
+
+}
+
+export async function drawShareCard(session: Session, prs: { name: string; weight: number; reps: number }[]): Promise<Blob> {
+  await Promise.all([
+    '800 40px Unbounded', '600 60px Unbounded', '200 120px Unbounded', '500 24px "JetBrains Mono"',
+  ].map((f) => document.fonts.load(f).catch(() => null)));
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const st = sessionStats(session);
+  const wo = workoutFor(session);
+
+  paintVoid(ctx, session.id ?? session.startedAt);
 
   const pad = 84;
   ctx.textBaseline = 'alphabetic';
@@ -157,7 +163,12 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
 
 export async function shareCard(session: Session, prs: { name: string; weight: number; reps: number }[]) {
   const blob = await drawShareCard(session, prs);
-  const file = new File([blob], `shred-w${session.week}-${session.workout}.png`, { type: 'image/png' });
+  await shareImage(blob, `shred-w${session.week}-${session.workout}.png`);
+}
+
+/** Share sheet on iPhone, download elsewhere. */
+export async function shareImage(blob: Blob, name: string) {
+  const file = new File([blob], name, { type: 'image/png' });
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file] });

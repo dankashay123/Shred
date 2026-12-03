@@ -4,6 +4,7 @@ import { db, getSettings, requestPersistence, type Session } from './lib/db';
 import { unlockAudio } from './lib/feedback';
 import { setPlanState, workoutFor, type PlanState } from './lib/plan';
 import { autoBackup } from './lib/cloud';
+import { position } from './lib/logic';
 import { Icon } from './components/Icon';
 import { Home } from './screens/Home';
 import { Program } from './screens/Program';
@@ -12,6 +13,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { Workout } from './screens/Workout';
 import { Summary } from './screens/Summary';
 import { Fuel } from './screens/Fuel';
+import { Report } from './screens/Report';
 
 export type Tab = 'home' | 'program' | 'fuel' | 'progress' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -30,6 +32,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [inWorkout, setInWorkout] = useState(true);
   const [summaryId, setSummaryId] = useState<number | null>(null);
+  const [reportRound, setReportRound] = useState<number | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -86,6 +89,10 @@ export default function App() {
 
   if (summary) return <Summary session={summary} all={sessions} round={settings.round} track={settings.track} onClose={() => { setSummaryId(null); setTab('home'); }} />;
 
+  if (reportRound != null) {
+    return <Report round={reportRound} sessions={sessions} current={reportRound === settings.round && !position(sessions, settings.round, settings.track).finished} onClose={() => setReportRound(null)} />;
+  }
+
   if (active && inWorkout) {
     return (
       <Workout
@@ -103,11 +110,11 @@ export default function App() {
       <div key={tab}>
         {tab === 'home' && (
           <Home sessions={sessions} active={active} settings={settings} persisted={persisted}
-            onStart={start} onResume={() => { unlockAudio(); setInWorkout(true); }} onGo={(t) => { setTab(t); window.scrollTo(0, 0); }} />
+            onStart={start} onResume={() => { unlockAudio(); setInWorkout(true); }} onGo={(t) => { setTab(t); window.scrollTo(0, 0); }} onReport={setReportRound} />
         )}
         {tab === 'program' && <Program sessions={sessions} settings={settings} active={active} />}
         {tab === 'fuel' && <Fuel sessions={sessions} settings={settings} />}
-        {tab === 'progress' && <Progress sessions={sessions} settings={settings} canReopen={!active} onReopen={reopen} />}
+        {tab === 'progress' && <Progress sessions={sessions} settings={settings} canReopen={!active} onReopen={reopen} onReport={setReportRound} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>
       <nav className="tabbar">

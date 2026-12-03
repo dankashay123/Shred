@@ -16,12 +16,13 @@ interface Props {
   onStart: (week: number, workout: number) => void;
   onResume: () => void;
   onGo: (tab: Tab) => void;
+  onReport: (round: number) => void;
 }
 
 const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-export function Home({ sessions, active, settings, persisted, onStart, onResume, onGo }: Props) {
+export function Home({ sessions, active, settings, persisted, onStart, onResume, onGo, onReport }: Props) {
   const round = settings.round;
   const pos = position(sessions, round, settings.track);
   const isCustom = pos.plan === 'custom';
@@ -94,7 +95,8 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           <p className="muted" style={{ margin: '0 0 22px' }}>
             Every workout of the 6 weeks is done. Run it back from week 1, or switch to your own program. Your history stays, and weight suggestions start from where you finished.
           </p>
-          <button className="btn big" onClick={() => newRound('shred', 'the 6 weeks from week 1')}>Run the 6 weeks again</button>
+          <button className="btn big" onClick={() => onReport(round)}><Icon name="trophy" /> See your report card</button>
+          <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('shred', 'the 6 weeks from week 1')}>Run the 6 weeks again</button>
           {custom?.workouts.length ? (
             <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('custom', custom.name || 'your program')}>
               Start {custom.name || 'my program'}
