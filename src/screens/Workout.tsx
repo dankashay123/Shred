@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
-import { BAR, GYM, equipOf, isTwoSided, snapLoad, stepFor, stepLoad } from '../lib/gear';
+import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
+import { paceOf, usualMinutes } from '../lib/pace';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
@@ -43,10 +44,14 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const ex = exercises[session.cursor] ?? exercises[0] ?? EMPTY_EX;
   const nameOf = (e: Exercise) => session.swaps[e.id] ?? e.name;
   const setsFor = (e: Exercise) => session.sets.filter((s) => s.exerciseId === e.id);
+  const skippedEx = session.skippedEx ?? [];
+  /** Done = all sets logged, or skipped this workout. */
+  const isDoneEx = (e: Exercise, sets = session.sets, sk = skippedEx) => sk.includes(e.id) || sets.filter((s) => s.exerciseId === e.id).length >= e.sets;
   const logged = setsFor(ex);
   const setNum = logged.length + 1;
-  const exDone = logged.length >= ex.sets;
-  const allDone = exercises.every((e) => setsFor(e).length >= e.sets);
+  const exSkipped = skippedEx.includes(ex.id);
+  const exDone = logged.length >= ex.sets || exSkipped;
+  const allDone = exercises.every((e) => isDoneEx(e));
   const isLastSet = setNum === ex.sets;
   const dropHere = week.dropset && isLastSet && !exDone;
 
@@ -77,14 +82,14 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const swapped = !!session.swaps[ex.id];
   const gear = GYM;
   const bar = BAR;
-  const equipFor = (name: string) => equipOf(slug(name), name);
+  const equipFor = (name: string) => { const k = slug(name); const l = settings.loadAs[k]; return l ? equipFromLoad(l) : equipOf(k, name); };
   const equip = equipFor(perfName);
   const snap = (w: number) => snapLoad(w, equip, gear, bar);
   const step = stepFor(equip, gear);
   const nextLoad = (v: number, dir: 1 | -1) => stepLoad(v, dir, equip, gear, bar);
 
   const suggestion = useMemo(() => {
-    const s = suggestWeight(history, perfKey, ex.reps, id);
+    const s = suggestWeight(history, perfKey, ex.reps, id, step);
     return s ? { ...s, weight: snap(s.weight) } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [history, perfKey, ex.reps, id, gear, bar]);
@@ -165,10 +170,10 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     let cursor = session.cursor;
     if (count(ex) >= ex.sets) {
       const order = exercises.map((_, i) => (session.cursor + 1 + i) % exercises.length);
-      const next = order.find((i) => count(exercises[i]) < exercises[i].sets);
+      const next = order.find((i) => !isDoneEx(exercises[i], sets));
       if (next !== undefined) cursor = next;
     }
-    const done = exercises.every((e) => count(e) >= e.sets);
+    const done = exercises.every((e) => isDoneEx(e, sets));
     if (done) await update({ sets, cursor, drop: null, timer: null });
     else await startRest(sets, cursor);
   }
@@ -186,6 +191,15 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     }
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
+
+  /** Skip this exercise for today: it counts as done here and the next one comes up. */
+  async function skipExercise() {
+    const sk = [...skippedEx, ex.id];
+    const order = exercises.map((_, i) => (session.cursor + 1 + i) % exercises.length);
+    const next = order.find((i) => !isDoneEx(exercises[i], session.sets, sk));
+    await update({ skippedEx: sk, cursor: next ?? session.cursor, timer: null, drop: null });
+  }
+  const unskip = (eid: string) => update({ skippedEx: skippedEx.filter((x) => x !== eid) });
 
   async function finishDrop(stages: Stage[]) {
     const d = session.drop!;
@@ -218,7 +232,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
 
   // ---------- sheets ----------
   const [histOpen, setHistOpen] = useState(false);
-  const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | 'note' | { edit: number }>(null);
+  const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | 'note' | 'load' | { edit: number }>(null);
   const note = useLiveQuery(async () => ((await db.kv.get(`note:${ex.id}`))?.value as string | undefined) ?? '', [ex.id]);
   const [noteDraft, setNoteDraft] = useState('');
   const openNote = () => { setNoteDraft(note ?? ''); setSheet('note'); };
@@ -239,8 +253,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const openEdit = (i: number) => setSheet({ edit: i });
 
   const barbell = equip === 'barbell';
-  const twoSided = isTwoSided(perfName);
-  const plateBar = twoSided ? 0 : bar;
+  const loadSaid = settings.loadAs[perfKey];
+  const loadNow: LoadAs = loadSaid ?? loadGuess(perfKey, perfName);
+  const twoSided = equip === 'plates' && (loadSaid === 'both' || isTwoSided(perfName));
+  const oneSide = equip === 'oneside';
+  const plateBar = twoSided || oneSide ? 0 : bar;
+  const showPlates = barbell || twoSided || oneSide;
   const plates = [...gear.plates].sort((a, b) => b - a);
   const showWarmup = !exDone && logged.length === 0 && workout.focus === 'Multi-joint' && weight > 0
     && (session.cursor === 0 || ex.reps[1] <= 8);
@@ -254,6 +272,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   // Reopened older workouts would show a meaningless clock, so hide it past 6 hours.
   const elapsed = elapsedSec < 6 * 3600 ? formatClock(elapsedSec) : 'Reopened';
   const longName = nameOf(ex).length > 22;
+  const usual = useMemo(() => usualMinutes(history, session), [history, session.workout, session.id]);
+  const totalSets = exercises.reduce((a, e) => a + (skippedEx.includes(e.id) ? Math.min(e.sets, setsFor(e).length) : e.sets), 0);
+  const pace = elapsedSec < 6 * 3600 ? paceOf(usual, elapsedSec / 60, session.sets.length, totalSets) : null;
 
   // ---------- render: timers ----------
   if (session.timer?.kind === 'rest' || session.timer?.kind === 'cardio') {
@@ -302,6 +323,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className="lab">Up next · Set {nextSet} · {fmtRange(nextEx.reps)}</div>
             <b>{nameOf(nextEx)}</b>
             <div className="ready">Ready: {weight || 'BW'} × {reps}</div>
+            {note && <div className="restnotecard">Note: {note}</div>}
           </div>
           {showSame && <button className="tbtn same" onClick={() => { setWeight(last.weight); setReps(last.reps); }}>Same again<small>{last.weight || 'BW'} × {last.reps}</small></button>}
         </div>
@@ -356,13 +378,13 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <button className="iconbtn" aria-label="Minimize workout" onClick={onMinimize}><Icon name="down" /></button>
         <div className="mid">
           <div className="t">{labelFor(session)}</div>
-          <div className="c">{elapsed} · {session.sets.length} set{session.sets.length === 1 ? '' : 's'}</div>
+          <div className="c">{elapsed} · {session.sets.length} set{session.sets.length === 1 ? '' : 's'}{pace && <span className={`pace ${pace.state}`}> · {pace.state === 'on' ? 'on pace' : `${pace.by} min ${pace.state}`}</span>}</div>
         </div>
         <button className="iconbtn" aria-label="All exercises" onClick={() => setSheet('list')}><Icon name="list" /></button>
       </div>
       <div className="segs">
         {exercises.map((e, i) => (
-          <i key={e.id} className={setsFor(e).length >= e.sets ? 'done' : i === session.cursor ? 'cur' : ''} />
+          <i key={e.id} className={isDoneEx(e) ? 'done' : i === session.cursor ? 'cur' : ''} />
         ))}
       </div>
 
@@ -426,7 +448,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           )}
           <div className="hint">
             {logged.length > 0 ? null : suggestion ? (
-              <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
+              suggestion.bumped ? <>Last time <b>{fmtSet(suggestion.basis)}</b> with 3+ reps left on 2 sets. Too light, so up a step: <b>{suggestion.weight} lb</b></> : <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
             ) : swapEstimate ? (
               <>No history on this one yet. From your {ex.name}, try about <b>{swapEstimate} lb</b> for {fmtRange(ex.reps)}, then let the next-set advice adjust it.</>
             ) : (
@@ -445,7 +467,10 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           )}
 
           {exDone ? (
-            <div className="card" style={{ marginTop: 20 }}>All sets done here. Pick another exercise from the list.</div>
+            <div className="card spread" style={{ marginTop: 20 }}>
+              <span>{exSkipped ? 'Skipped today.' : 'All sets done here. Pick another exercise from the list.'}</span>
+              {exSkipped && <button className="chip" onClick={() => void unskip(ex.id)}>Undo</button>}
+            </div>
           ) : (
             <div className="steppers">
               <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={step} next={nextLoad} decimal />
@@ -454,7 +479,14 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           )}
           {!exDone && !dropHere && <EffortPicker value={rir} onChange={setRir} />}
 
-          {!exDone && (barbell || twoSided) && weight > 0 && <Plates weight={weight} bar={plateBar} plates={plates} />}
+          {!exDone && showPlates && weight > 0 && <Plates weight={weight} bar={plateBar} plates={plates} oneSide={oneSide} />}
+
+          {!exDone && (
+            <div className="spread wkmini">
+              <button className="linkbtn" onClick={() => setSheet('load')}><Icon name="info" size={13} /> {LOAD_LABEL[loadNow].split(',')[0]}{loadSaid ? '' : ' (guess)'}</button>
+              <button className="linkbtn" onClick={() => { if (confirm(`Skip ${nameOf(ex)} today?`)) void skipExercise(); }}><Icon name="skip" size={13} /> Skip exercise</button>
+            </div>
+          )}
 
           {showWarmup && (
             <details className="card warmup">
@@ -466,7 +498,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 {warm.map((w, i) => (
                   <div className="wurow" key={i}>
                     <span>{w.weight} lb × {w.reps}</span>
-                    {(barbell || twoSided) && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, plateBar, plates)}</span>}
+                    {showPlates && <span className="muted" style={{ fontSize: 13 }}>{plateText(oneSide ? w.weight * 2 : w.weight, plateBar, plates)}</span>}
                   </div>
                 ))}
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests between warm-up sets.</div>
@@ -517,12 +549,13 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       <Sheet open={sheet === 'list'} onClose={() => setSheet(null)} title={workout.title}>
         {exercises.map((e, i) => {
           const n = setsFor(e).length;
+          const sk = skippedEx.includes(e.id);
           return (
-            <button key={e.id} className={`listbtn ${i === session.cursor ? 'cur' : ''} ${n >= e.sets ? 'complete' : ''}`}
-              onClick={() => { void update({ cursor: i }); setSheet(null); }}>
-              <span className="ix">{n >= e.sets ? <Icon name="check" size={20} /> : i + 1}</span>
+            <button key={e.id} className={`listbtn ${i === session.cursor ? 'cur' : ''} ${n >= e.sets || sk ? 'complete' : ''}`}
+              onClick={() => { void update({ cursor: i, ...(sk ? { skippedEx: skippedEx.filter((x) => x !== e.id) } : {}) }); setSheet(null); }}>
+              <span className="ix">{sk ? <Icon name="skip" size={18} /> : n >= e.sets ? <Icon name="check" size={20} /> : i + 1}</span>
               <span className="nm">{nameOf(e)}</span>
-              <span className="ct">{n}/{e.sets} · {fmtRange(e.reps)}</span>
+              <span className="ct">{sk ? 'Skipped · tap to do it' : `${n}/${e.sets} · ${fmtRange(e.reps)}`}</span>
             </button>
           );
         })}
@@ -543,6 +576,26 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             Discard workout
           </button>
         </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'load'} onClose={() => setSheet(null)} title={`How is ${nameOf(ex)} loaded?`}>
+        <p className="muted" style={{ fontSize: 13.5, marginTop: -6 }}>Sets the weight steps and the plate math for this lift. Saved for next time.</p>
+        <div className="stack" style={{ gap: 8 }}>
+          {(Object.keys(LOAD_LABEL) as LoadAs[]).map((l) => (
+            <button key={l} className={`listbtn ${loadNow === l ? 'cur' : ''}`} onClick={() => {
+              void saveSettings({ loadAs: { ...settings.loadAs, [perfKey]: l } });
+              setWeight(snapLoad(weight, equipFromLoad(l), gear, bar));
+              setSheet(null);
+            }}>
+              <span className="ix">{loadNow === l ? <Icon name="check" size={18} /> : ''}</span>
+              <span className="nm">{LOAD_LABEL[l]}</span>
+            </button>
+          ))}
+        </div>
+        {loadSaid && <button className="btn sm ghost" style={{ marginTop: 14 }} onClick={() => {
+          const m = { ...settings.loadAs }; delete m[perfKey];
+          void saveSettings({ loadAs: m }); setSheet(null);
+        }}>Go back to the app's guess ({LOAD_LABEL[loadGuess(perfKey, perfName)]})</button>}
       </Sheet>
 
       <Sheet open={sheet === 'note'} onClose={() => setSheet(null)} title={`Note · ${ex.name}`}>
@@ -710,13 +763,13 @@ const plateText = (w: number, bar: number, plates: number[]) => {
   return m.perSide.length ? `${m.perSide.join(' + ')} / side` : bar ? 'empty bar' : 'no plates';
 };
 
-function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
-  const m = plateMath(weight, bar, plates);
+function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number; plates: number[]; oneSide?: boolean }) {
+  const m = plateMath(oneSide ? weight * 2 : weight, bar, plates);
   return (
     <div className="platebar">
-      <span>{bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
+      <span>{oneSide ? 'Load:' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
       {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
-      {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
+      {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
     </div>
   );
 }

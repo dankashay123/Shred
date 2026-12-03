@@ -35,6 +35,7 @@ export interface Session {
   cardioDone: string[];
   round?: number; // program run-through (1 = first 6 weeks). Missing = 1.
   skipped?: boolean; // marked done without training
+  skippedEx?: string[]; // exercises skipped in this workout
   plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 
@@ -88,6 +89,7 @@ export interface Settings {
   restSeconds: number; // rest timer between sets
   smartRest: boolean; // longer rests for heavy compound lifts, shorter for isolation
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
+  loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)
   cardioSeconds: number; // old: cardio acceleration length
   favorites: string[];
   sound: boolean;
@@ -116,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   restSeconds: 90,
   smartRest: true,
   restByLift: {},
+  loadAs: {},
   cardioSeconds: 60,
   favorites: [],
   sound: true,

@@ -553,3 +553,39 @@ describe('rest by lift and two-sided machines', () => {
     expect(plateMath(140, 0).perSide).toEqual([45, 25]);
   });
 });
+
+import { paceOf, comeback } from './pace';
+import { isAbMove, shredWeek } from './plan';
+describe('abs out of the plan, skip, pace, comeback, effort bump', () => {
+  it('drops ab moves from every week of the 6-week plan', () => {
+    for (let w = 1; w <= 6; w++) for (const wo of shredWeek(w).workouts) expect(wo.exercises.some((e) => isAbMove(e.name))).toBe(false);
+    expect(shredWeek(1).workouts[0].title).toBe('Chest · Triceps');
+    expect(isAbMove('Cable Crunch')).toBe(true);
+    expect(isAbMove('Leg Press')).toBe(false);
+  });
+  it('rates pace against your usual time', () => {
+    expect(paceOf(null, 20, 5, 20)).toBeNull();
+    expect(paceOf(60, 40, 10, 20)).toEqual({ state: 'behind', by: 10 });
+    expect(paceOf(60, 29, 10, 20)!.state).toBe('on');
+    expect(paceOf(60, 20, 10, 20)).toEqual({ state: 'ahead', by: 10 });
+  });
+  it('goes up a full step after two sets with 3+ left', () => {
+    const at = Date.now() - 864e5;
+    const mk = (rir: number) => [{ id: 1, week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+      sets: [1, 2].map((n) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: n, weight: 135, reps: 8, rir, at })) }];
+    const easy = suggestWeight(mk(3), 'bench-press', [6, 8], undefined, 10)!;
+    expect(easy.bumped).toBe(true);
+    expect(easy.weight).toBeGreaterThanOrEqual(145);
+    expect(suggestWeight(mk(1), 'bench-press', [6, 8])!.bumped).toBeUndefined();
+  });
+  it('suggests the stalest workout after days off', () => {
+    const D = 864e5, now = Date.now();
+    const w = shredWeek(1).workouts;
+    const ss = (wo: number, d: number) => ({ week: 1, workout: wo, startedAt: now - d * D, finishedAt: now - d * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+      sets: [{ exerciseId: 'x', name: w[wo - 1].exercises[0].name, set: 1, weight: 100, reps: 8, at: now - d * D }] });
+    expect(comeback([ss(1, 1)], w.slice(1), w[1], now)).toBeNull();
+    const c = comeback([ss(1, 5), ss(2, 4)], [w[1], w[2]], w[1], now)!;
+    expect(c.daysOff).toBe(3);
+    expect(c.pick.index).toBe(3);
+  });
+});
