@@ -91,8 +91,8 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
   position: fixed;
   left: 0; right: 0; bottom: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 8px 8px calc(var(--safe-bottom) + 8px);
+  grid-template-columns: repeat(5, 1fr);
+  padding: 8px 4px calc(var(--safe-bottom) + 8px);
   background: rgba(10, 10, 11, 0.88);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -509,3 +509,51 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
 .pr svg { color: var(--gold); }
 
 .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+
+/* ---------- fuel ---------- */
+
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; position: relative; }
+.macros .v { font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1; }
+.macros .v small { font-size: 18px; color: var(--muted); margin-left: 2px; }
+.macros .l { font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+
+.meal { transition: opacity 0.2s; }
+.meal.done { opacity: 0.6; }
+.meal.supp { border-style: dashed; }
+.check {
+  width: 40px; height: 40px; flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface-3);
+  display: grid; place-items: center;
+  color: transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+.check.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.check:active { transform: scale(0.92); }
+.items { list-style: none; margin: 10px 0 0; padding: 0; font-size: 14.5px; line-height: 1.4; }
+.items li { padding: 6px 0; border-top: 1px solid var(--line); }
+.items li.suppitem { color: var(--muted); font-size: 13.5px; }
+.swapitem { display: inline-flex; align-items: center; gap: 6px; text-align: left; text-decoration: underline dotted var(--faint); text-underline-offset: 4px; }
+.swapitem svg { color: var(--accent); flex-shrink: 0; }
+
+/* ---------- workout extras ---------- */
+
+.platebar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.plate {
+  display: inline-grid; place-items: center;
+  min-width: 30px; height: 26px; padding: 0 6px;
+  border-radius: 6px;
+  font-weight: 700; font-size: 12.5px;
+  background: var(--surface-3); color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.plate.p45 { background: #3b82f6; color: #fff; }
+.plate.p35 { background: #eab308; color: #000; }
+.plate.p25 { background: #22c55e; color: #000; }
+.plate.p10 { background: #e5e7eb; color: #000; }
+.warmup { margin-top: 14px; }
+.warmup summary { list-style: none; cursor: pointer; }
+.warmup summary::-webkit-details-marker { display: none; }
+.wurow { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.guide-cues { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+.guide-cues li + li { margin-top: 6px; }

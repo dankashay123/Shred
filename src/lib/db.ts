@@ -59,7 +59,18 @@ export interface Settings {
   sound: boolean;
   lastBackupAt: number | null;
   round: number;
+  bodyweight: number | null; // lb, for nutrition targets
+  showSupps: boolean;
+  foodSwaps: Record<string, string>; // "group:original item" -> replacement
+  barWeight: number;
 }
+
+export interface DayLog { type?: 'workout' | 'rest'; eaten: string[] }
+
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const DEFAULT_SETTINGS: Settings = {
   cardioSeconds: 60,
@@ -67,6 +78,10 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   lastBackupAt: null,
   round: 1,
+  bodyweight: null,
+  showSupps: false,
+  foodSwaps: {},
+  barWeight: 45,
 };
 
 export async function getSettings(): Promise<Settings> {

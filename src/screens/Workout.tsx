@@ -8,6 +8,9 @@ import { Ring } from '../components/Ring';
 import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
 import { SetEditor, removeSet } from '../components/SetEditor';
+import { GuideSheet } from '../components/GuideSheet';
+import { CARDIO_GUIDES } from '../data/guides';
+import { isBarbell, plateMath, warmups } from '../lib/plates';
 
 const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
 
@@ -151,9 +154,14 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }
 
   // ---------- sheets ----------
-  const [sheet, setSheet] = useState<null | 'list' | 'swap' | { edit: number }>(null);
+  const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | { edit: number }>(null);
   const [swapName, setSwapName] = useState('');
   const openEdit = (i: number) => setSheet({ edit: i });
+
+  const barbell = isBarbell(ex.id);
+  const showWarmup = !exDone && logged.length === 0 && workout.focus === 'Multi-joint' && weight > 0
+    && (session.cursor === 0 || ex.reps[1] <= 8);
+  const warm = showWarmup ? warmups(weight, ex.reps[1], barbell, settings.barWeight) : [];
 
   const elapsedSec = (now - session.startedAt) / 1000;
   // Reopened older workouts would show a meaningless clock, so hide it past 6 hours.
@@ -176,6 +184,11 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           onClick={() => update({ timer: { ...t, label: pickCardio(pool, t.label) } })}>
           <Icon name="shuffle" size={18} /> Different move
         </button>
+        {CARDIO_GUIDES[t.label] && (
+          <ul style={{ margin: '12px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.45, opacity: 0.92 }}>
+            {CARDIO_GUIDES[t.label].map((c) => <li key={c}>{c}</li>)}
+          </ul>
+        )}
         <div className="center">
           <Ring fraction={remaining / t.total}>
             <div>
@@ -257,9 +270,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         <div className="wk-body">
           <div className="spread">
             <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
-            <button className="chip" onClick={() => { setSwapName(session.swaps[ex.id] ?? ''); setSheet('swap'); }}>
-              <Icon name="swap" size={14} /> Swap
-            </button>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="chip" onClick={() => setSheet('guide')}><Icon name="info" size={14} /> How to</button>
+              <button className="chip" onClick={() => { setSwapName(session.swaps[ex.id] ?? ''); setSheet('swap'); }}>
+                <Icon name="swap" size={14} /> Swap
+              </button>
+            </div>
           </div>
           <h1 className={`exname ${longName ? 'long' : ''}`}>{nameOf(ex)}</h1>
           {session.swaps[ex.id] && <div className="hint" style={{ marginTop: 0 }}>Swapped for {ex.name}</div>}
@@ -294,6 +310,26 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
               <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={5} decimal />
               <Stepper label="Reps" value={reps} onChange={setReps} step={1} />
             </div>
+          )}
+
+          {!exDone && barbell && weight > 0 && <Plates weight={weight} bar={settings.barWeight} />}
+
+          {showWarmup && (
+            <details className="card warmup">
+              <summary className="spread">
+                <span><b>Warm-up</b> <span className="muted" style={{ fontSize: 13.5 }}>· {warm.length} sets before your first working set</span></span>
+                <Icon name="down" size={18} />
+              </summary>
+              <div style={{ marginTop: 10 }}>
+                {warm.map((w, i) => (
+                  <div className="wurow" key={i}>
+                    <span>{w.weight} lb × {w.reps}</span>
+                    {barbell && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, settings.barWeight)}</span>}
+                  </div>
+                ))}
+                <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests and no cardio between warm-up sets.</div>
+              </div>
+            </details>
           )}
 
           {logged.length > 0 && (
@@ -356,6 +392,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           </button>
         </div>
       </Sheet>
+
+      <GuideSheet exId={sheet === 'guide' ? ex.id : null} name={ex.name} onClose={() => setSheet(null)} />
 
       {/* swap */}
       <Sheet open={sheet === 'swap'} onClose={() => setSheet(null)} title="Swap exercise">
@@ -448,6 +486,22 @@ function DropStage({ name, drop, onStage2, onFinish }: {
         <summary>How it works</summary>
         {DROPSET_HOW}
       </details>
+    </div>
+  );
+}
+
+const plateText = (w: number, bar: number) => {
+  const m = plateMath(w, bar);
+  return m.perSide.length ? `${m.perSide.join(' + ')} / side` : 'empty bar';
+};
+
+function Plates({ weight, bar }: { weight: number; bar: number }) {
+  const m = plateMath(weight, bar);
+  return (
+    <div className="platebar">
+      <span>{bar} lb bar{m.perSide.length ? ' + each side:' : ''}</span>
+      {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
+      {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
     </div>
   );
 }

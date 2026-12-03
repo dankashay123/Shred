@@ -3,11 +3,13 @@ import { CARDIO_OPTIONS, DROPSET_HOW, PROGRAM } from '../data/program';
 import type { Session } from '../lib/db';
 import { fmtRange, key, position } from '../lib/logic';
 import { Icon } from '../components/Icon';
+import { GuideSheet } from '../components/GuideSheet';
 
 export function Program({ sessions, round }: { sessions: Session[]; round: number }) {
   const pos = position(sessions, round);
   const [week, setWeek] = useState(pos.week);
   const [open, setOpen] = useState<number | null>(null);
+  const [guide, setGuide] = useState<{ id: string; name: string } | null>(null);
   const wk = PROGRAM[week - 1];
 
   return (
@@ -50,7 +52,7 @@ export function Program({ sessions, round }: { sessions: Session[]; round: numbe
                 <table className="extable">
                   <tbody>
                     {w.exercises.map((e) => (
-                      <tr key={e.id}>
+                      <tr key={e.id} onClick={() => setGuide({ id: e.id, name: e.name })} style={{ cursor: 'pointer' }}>
                         <td>{e.name}{e.note && <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>{e.note}</div>}</td>
                         <td className="r"><b>{e.sets}</b> × {fmtRange(e.reps)}</td>
                       </tr>
@@ -62,6 +64,10 @@ export function Program({ sessions, round }: { sessions: Session[]; round: numbe
           );
         })}
       </div>
+
+      <p className="faint" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>Tap any exercise for form cues.</p>
+
+      <GuideSheet exId={guide?.id ?? null} name={guide?.name ?? ''} onClose={() => setGuide(null)} />
 
       <div className="h2">How it works</div>
       <div className="card prose">

@@ -75,3 +75,47 @@ describe('rounds', () => {
     expect(position([...r1, mk({ id: 999, round: 2 })], 2)).toMatchObject({ week: 1, workout: 2 });
   });
 });
+
+import { plateMath, warmups, isBarbell } from './plates';
+import { GUIDES, CARDIO_GUIDES } from '../data/guides';
+import { mealPlan, targets, nutriPhase } from '../data/nutrition';
+
+describe('plates', () => {
+  it('breaks a weight into plates per side', () => {
+    expect(plateMath(225)).toMatchObject({ perSide: [45, 45], exact: true });
+    expect(plateMath(185).perSide).toEqual([45, 25]);
+    expect(plateMath(140).perSide).toEqual([45, 2.5]);
+    expect(plateMath(165).perSide).toEqual([45, 10, 5]);
+    expect(plateMath(45)).toMatchObject({ perSide: [], exact: true });
+    expect(plateMath(137)).toMatchObject({ loaded: 135, exact: false });
+  });
+  it('builds an increasing warm-up ramp below the working weight', () => {
+    const w = warmups(275, 5, true);
+    expect(w[0]).toEqual({ weight: 45, reps: 10 });
+    w.forEach((s, i) => { expect(s.weight).toBeLessThan(275); if (i) expect(s.weight).toBeGreaterThan(w[i - 1].weight); });
+    expect(warmups(0, 5, true)).toEqual([]);
+  });
+  it('flags barbell lifts', () => { expect(isBarbell('squat')).toBe(true); expect(isBarbell('dips')).toBe(false); });
+});
+
+describe('guides', () => {
+  it('cover every exercise and cardio move', () => {
+    const missing = PROGRAM.flatMap((w) => w.workouts.flatMap((wo) => wo.exercises.map((e) => e.id))).filter((id) => !GUIDES[id]);
+    expect([...new Set(missing)]).toEqual([]);
+    expect(CARDIO_OPTIONS.filter((c) => !CARDIO_GUIDES[c])).toEqual([]);
+  });
+});
+
+describe('nutrition', () => {
+  it('maps weeks to nutrition phases', () => expect([1, 2, 3, 4, 5, 6].map(nutriPhase)).toEqual([1, 2, 2, 3, 3, 3]));
+  it('computes targets from bodyweight', () => {
+    expect(targets(200, 1, 'workout')).toMatchObject({ p: 300, c: 300, f: 100, kcal: 3300 });
+    expect(targets(200, 3, 'workout')).toMatchObject({ c: 100 });
+    expect(targets(200, 3, 'rest')).toMatchObject({ c: 400, cMin: true });
+  });
+  it('drops workout meals on phase I-II rest days only', () => {
+    expect(mealPlan(1, 'rest').some((m) => m.key === 'post')).toBe(false);
+    expect(mealPlan(1, 'workout').some((m) => m.key === 'post')).toBe(true);
+    expect(mealPlan(3, 'rest').some((m) => m.title === 'Lunch')).toBe(true);
+  });
+});

@@ -10,11 +10,13 @@ import { Progress } from './screens/Progress';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { Workout } from './screens/Workout';
 import { Summary } from './screens/Summary';
+import { Fuel } from './screens/Fuel';
 
-type Tab = 'home' | 'program' | 'progress' | 'settings';
+type Tab = 'home' | 'program' | 'fuel' | 'progress' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Today', icon: 'home' },
   { id: 'program', label: 'Program', icon: 'calendar' },
+  { id: 'fuel', label: 'Fuel', icon: 'fork' },
   { id: 'progress', label: 'Progress', icon: 'chart' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
@@ -82,6 +84,7 @@ export default function App() {
             onStart={start} onResume={() => { unlockAudio(); setInWorkout(true); }} />
         )}
         {tab === 'program' && <Program sessions={sessions} round={settings.round} />}
+        {tab === 'fuel' && <Fuel sessions={sessions} settings={settings} />}
         {tab === 'progress' && <Progress sessions={sessions} round={settings.round} canReopen={!active} onReopen={reopen} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>

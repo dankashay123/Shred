@@ -46,6 +46,15 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         </div>
       </div>
 
+      <div className="card">
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Barbell weight (for plate math)</div>
+        <div className="seg">
+          {[45, 35, 33].map((b) => (
+            <button key={b} className={settings.barWeight === b ? 'on' : ''} onClick={() => saveSettings({ barWeight: b })}>{b} lb</button>
+          ))}
+        </div>
+      </div>
+
       <div className="card spread">
         <div>
           <div style={{ fontWeight: 600 }}>Timer sounds</div>
