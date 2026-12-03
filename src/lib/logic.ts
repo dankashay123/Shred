@@ -1,5 +1,5 @@
 import { PROGRAM, TOTAL_WORKOUTS } from '../data/program';
-import type { Session, SetLog } from './db';
+import { roundOf, type Session, type SetLog } from './db';
 
 /** Epley estimated one-rep max. */
 export const e1rm = (w: number, r: number) => (r <= 1 ? w : w * (1 + r / 30));
@@ -47,9 +47,14 @@ export interface Position {
 
 export const key = (w: number, i: number) => `${w}-${i}`;
 
-/** Next workout = first not-yet-finished workout in the earliest unfinished week. No fixed rest days. */
-export function position(sessions: Session[]): Position {
-  const doneSet = new Set(sessions.filter((s) => s.finishedAt).map((s) => key(s.week, s.workout)));
+/**
+ * Next workout = first not-yet-finished workout in the earliest unfinished week of the
+ * current round. No fixed rest days.
+ */
+export function position(sessions: Session[], round = 1): Position {
+  const doneSet = new Set(
+    sessions.filter((s) => s.finishedAt && roundOf(s) === round).map((s) => key(s.week, s.workout)),
+  );
   for (const wk of PROGRAM) {
     for (const wo of wk.workouts) {
       if (!doneSet.has(key(wk.week, wo.index))) {

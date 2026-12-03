@@ -4,8 +4,8 @@ import type { Session } from '../lib/db';
 import { fmtRange, key, position } from '../lib/logic';
 import { Icon } from '../components/Icon';
 
-export function Program({ sessions }: { sessions: Session[] }) {
-  const pos = position(sessions);
+export function Program({ sessions, round }: { sessions: Session[]; round: number }) {
+  const pos = position(sessions, round);
   const [week, setWeek] = useState(pos.week);
   const [open, setOpen] = useState<number | null>(null);
   const wk = PROGRAM[week - 1];

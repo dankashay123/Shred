@@ -3,10 +3,10 @@ import type { Session } from '../lib/db';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 
-export function Summary({ session, all, onClose }: { session: Session; all: Session[]; onClose: () => void }) {
+export function Summary({ session, all, round, onClose }: { session: Session; all: Session[]; round: number; onClose: () => void }) {
   const st = sessionStats(session);
   const prs = prsIn(session, all);
-  const pos = position(all);
+  const pos = position(all, round);
   const next = pos.finished ? null : getWorkout(pos.week, pos.workout);
   return (
     <div className="wk">

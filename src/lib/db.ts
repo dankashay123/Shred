@@ -31,7 +31,11 @@ export interface Session {
   drop: DropState | null;
   cardioSeconds: number;
   cardioDone: string[];
+  round?: number; // program run-through (1 = first 6 weeks). Missing = 1.
+  skipped?: boolean; // marked done without training
 }
+
+export const roundOf = (s: Session) => s.round ?? 1;
 
 export interface KV { key: string; value: unknown }
 
@@ -54,6 +58,7 @@ export interface Settings {
   favorites: string[];
   sound: boolean;
   lastBackupAt: number | null;
+  round: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -61,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   favorites: [],
   sound: true,
   lastBackupAt: null,
+  round: 1,
 };
 
 export async function getSettings(): Promise<Settings> {
