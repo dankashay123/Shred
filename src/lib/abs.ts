@@ -94,7 +94,7 @@ export function absAsSessions(list: AbSession[], round?: number): Session[] {
   return list.filter((s) => s.finishedAt).map((s) => ({
     ...(round ? { round } : {}),
     week: 0, workout: 0, startedAt: s.startedAt, finishedAt: s.finishedAt, swaps: {}, cursor: 0, timer: null, drop: null,
-    cardioSeconds: 0, cardioDone: [],
+    
     sets: s.sets.map((x) => ({ exerciseId: x.ex, name: AB_EXERCISES.find((e) => e.id === x.ex)?.name ?? x.ex, set: x.set, weight: x.weight ?? 0, reps: x.reps ?? 1, at: x.at })),
   }));
 }

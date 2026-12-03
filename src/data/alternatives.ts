@@ -57,14 +57,14 @@ export const PATTERNS: Record<string, Pattern> = {
     A('Triceps Pressdown', 1),
     A('Rope Triceps Pressdown', 0.85),
     A('Reverse-Grip Pressdown', 0.7, ['Underhand grip on a straight bar', 'Elbows pinned to your sides', 'Lock out and squeeze'], 'Triceps (medial head)'),
-    A('Single-Arm Cable Pressdown', 0.45, ['One handle, elbow at your side', 'Press down to full extension', 'Do both arms before the cardio'], 'Triceps'),
+    A('Single-Arm Cable Pressdown', 0.45, ['One handle, elbow at your side', 'Press down to full extension', 'Do both arms before you rest'], 'Triceps'),
     A('Machine Triceps Extension', 1, ['Elbows on the pad, in line with the machine’s pivot', 'Extend fully', 'Control the return'], 'Triceps'),
   ] },
   overhead: { label: 'Overhead extension', alts: [
     A('Overhead Dumbbell Extension', 1),
     A('Overhead Cable Triceps Extension', 0.9),
     A('EZ-Bar Overhead Extension', 1.1, ['Seated, EZ bar overhead with a narrow grip', 'Lower behind your head, elbows pointing up', 'Extend without flaring the elbows'], 'Triceps (long head)'),
-    A('Single-Arm Dumbbell Overhead Extension', 0.45, ['One dumbbell, elbow by your ear', 'Lower behind your head', 'Do both arms before the cardio'], 'Triceps (long head)'),
+    A('Single-Arm Dumbbell Overhead Extension', 0.45, ['One dumbbell, elbow by your ear', 'Lower behind your head', 'Do both arms before you rest'], 'Triceps (long head)'),
   ] },
   lyingext: { label: 'Lying extension', alts: [
     A('Lying Triceps Extension', 1),
@@ -156,21 +156,21 @@ export const PATTERNS: Record<string, Pattern> = {
   ] },
   legext: { label: 'Leg extension', alts: [
     A('Leg Extension', 1),
-    A('Single-Leg Extension', 0.5, ['Same machine, one leg at a time', 'Pause and squeeze at the top', 'Do both legs before the cardio'], 'Quads'),
+    A('Single-Leg Extension', 0.5, ['Same machine, one leg at a time', 'Pause and squeeze at the top', 'Do both legs before you rest'], 'Quads'),
     A('Sissy Squat', null, ['Hold a support, rise onto your toes', 'Lean back as your knees travel forward', 'Go as low as you control'], 'Quads'),
     A('Goblet Squat', 0.35, ['Hold one dumbbell at your chest', 'Sit between your heels', 'Stay upright'], 'Quads, glutes'),
   ] },
   legcurl: { label: 'Leg curl', alts: [
     A('Leg Curl', 1),
     A('Seated Leg Curl', 1, ['Pad just above the ankles, thigh pad snug', 'Curl all the way back', 'Slow on the way up'], 'Hamstrings'),
-    A('Single-Leg Curl', 0.5, ['One leg at a time on the curl machine', 'Full range', 'Do both legs before the cardio'], 'Hamstrings'),
+    A('Single-Leg Curl', 0.5, ['One leg at a time on the curl machine', 'Full range', 'Do both legs before you rest'], 'Hamstrings'),
     A('Stability Ball Leg Curl', null, ['Heels on the ball, hips up', 'Pull the ball in with your heels', 'Keep your hips high'], 'Hamstrings, glutes'),
   ] },
   calf: { label: 'Standing calf raise', alts: [
     A('Standing Calf Raise', 1),
     A('Donkey or Leg Press Calf Raise', 1.3),
     A('Smith Machine Calf Raise', 0.8, ['Balls of your feet on a plate or step', 'Full stretch at the bottom', 'Pause at the top'], 'Calves'),
-    A('Single-Leg Dumbbell Calf Raise', 0.15, ['One foot on a step, dumbbell in the same-side hand', 'Full range, pause at the top', 'Do both legs before the cardio'], 'Calves'),
+    A('Single-Leg Dumbbell Calf Raise', 0.15, ['One foot on a step, dumbbell in the same-side hand', 'Full range, pause at the top', 'Do both legs before you rest'], 'Calves'),
   ] },
   seatedcalf: { label: 'Seated calf raise', alts: [
     A('Seated Calf Raise', 1),
@@ -191,7 +191,7 @@ export const PATTERNS: Record<string, Pattern> = {
     A('Behind-the-Neck Pulldown', 0.85),
     A('Pull-Up', null, ['Grip a bit wider than shoulders', 'Pull your chest toward the bar', 'Use an assist machine or band if you need it'], 'Lats, biceps'),
     A('Chin-Up', null, ['Underhand grip, shoulder width', 'Chin over the bar', 'Full hang at the bottom'], 'Lats, biceps'),
-    A('Single-Arm Cable Pulldown', 0.45, ['Kneel or sit under a high pulley', 'Pull the elbow down to your side', 'Do both arms before the cardio'], 'Lats'),
+    A('Single-Arm Cable Pulldown', 0.45, ['Kneel or sit under a high pulley', 'Pull the elbow down to your side', 'Do both arms before you rest'], 'Lats'),
   ] },
   straightarm: { label: 'Straight-arm pulldown', alts: [
     A('Straight-Arm Pulldown', 1),

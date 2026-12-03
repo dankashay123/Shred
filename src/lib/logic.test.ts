@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PROGRAM, CARDIO_OPTIONS, getWorkout } from '../data/program';
+import { PROGRAM, getWorkout } from '../data/program';
 import { dropWeight, e1rm, position, suggestWeight } from './logic';
 import type { Session } from './db';
 
 const mk = (over: Partial<Session>): Session => ({
   id: 1, week: 1, workout: 1, startedAt: 1, finishedAt: 2, sets: [], swaps: {}, cursor: 0,
-  timer: null, drop: null, cardioSeconds: 0, cardioDone: [], ...over,
+  timer: null, drop: null, ...over,
 });
 
 describe('program data', () => {
@@ -15,7 +15,6 @@ describe('program data', () => {
     expect(PROGRAM.map((w) => w.phase)).toEqual([1, 1, 1, 2, 2, 2]);
     expect(PROGRAM.map((w) => w.dropset)).toEqual([false, false, false, true, true, true]);
   });
-  it('has 28 cardio options', () => expect(CARDIO_OPTIONS).toHaveLength(28));
   it('rotates compound rep ranges 9-11 → 6-8 → 2-5', () => {
     expect([1, 2, 3].map((w) => getWorkout(w, 1).exercises[0].reps)).toEqual([[9, 11], [6, 8], [2, 5]]);
     expect([4, 5, 6].map((w) => getWorkout(w, 3).exercises[0].reps)).toEqual([[9, 11], [6, 8], [2, 5]]);
@@ -77,7 +76,7 @@ describe('rounds', () => {
 });
 
 import { plateMath, warmups, isBarbell } from './plates';
-import { GUIDES, CARDIO_GUIDES } from '../data/guides';
+import { GUIDES } from '../data/guides';
 import { mealPlan, targets, nutriPhase } from '../data/nutrition';
 
 describe('plates', () => {
@@ -99,10 +98,9 @@ describe('plates', () => {
 });
 
 describe('guides', () => {
-  it('cover every exercise and cardio move', () => {
+  it('cover every exercise', () => {
     const missing = PROGRAM.flatMap((w) => w.workouts.flatMap((wo) => wo.exercises.map((e) => e.id))).filter((id) => !GUIDES[id]);
     expect([...new Set(missing)]).toEqual([]);
-    expect(CARDIO_OPTIONS.filter((c) => !CARDIO_GUIDES[c])).toEqual([]);
   });
 });
 
@@ -256,14 +254,14 @@ describe('report card', () => {
   it('summarizes a round: workouts, strength change and weight trend', () => {
     const d = 864e5, t0 = Date.UTC(2026, 0, 5);
     const sessions = [
-      mk({ id: 1, round: 1, startedAt: t0, finishedAt: t0 + 3e6, cardioSeconds: 1200, sets: [set({ weight: 185, reps: 10 })] }),
+      mk({ id: 1, round: 1, startedAt: t0, finishedAt: t0 + 3e6, sets: [set({ weight: 185, reps: 10 })] }),
       mk({ id: 2, round: 1, workout: 2, startedAt: t0 + 20 * d, finishedAt: t0 + 20 * d + 3e6, sets: [set({ weight: 205, reps: 10 })] }),
       mk({ id: 3, round: 1, workout: 3, startedAt: t0 + 21 * d, finishedAt: t0 + 21 * d, skipped: true }),
       mk({ id: 4, round: 2, startedAt: t0 + 50 * d, finishedAt: t0 + 50 * d + 1 }),
     ];
     const body = [{ at: t0 - d, weight: 200 }, { at: t0 + 10 * d, weight: 196 }, { at: t0 + 20 * d, weight: 194 }];
     const r = buildReport(1, sessions, body, [])!;
-    expect(r).toMatchObject({ trained: 2, skipped: 1, planned: 36, cardioMin: 20, improved: 1, compared: 1 });
+    expect(r).toMatchObject({ trained: 2, skipped: 1, planned: 36, improved: 1, compared: 1 });
     expect(r.gains[0].pct).toBeCloseTo(((205 - 185) / 185) * 100, 1);
     expect(r.weight!.from).toBe(200);
     expect(r.weight!.to).toBeLessThan(200);
@@ -397,9 +395,9 @@ describe('spreadsheet export', () => {
   it('writes one row per set, and skipped workouts', () => {
     const at = Date.UTC(2026, 11, 3, 15);
     const csv = workoutsCsv([
-      { week: 1, workout: 1, startedAt: at, finishedAt: at + 1, sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: 185, reps: 10, at, rir: 3, stages: [{ weight: 135, reps: 6 }] }], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [] },
-      { week: 1, workout: 2, startedAt: at + 864e5, finishedAt: at + 864e5, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [], skipped: true },
-      { week: 1, workout: 3, startedAt: at, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [] },
+      { week: 1, workout: 1, startedAt: at, finishedAt: at + 1, sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: 185, reps: 10, at, rir: 3, stages: [{ weight: 135, reps: 6 }] }], swaps: {}, cursor: 0, timer: null, drop: null, },
+      { week: 1, workout: 2, startedAt: at + 864e5, finishedAt: at + 864e5, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, skipped: true },
+      { week: 1, workout: 3, startedAt: at, sets: [], swaps: {}, cursor: 0, timer: null, drop: null, },
     ]).trim().split('\r\n');
     expect(rowsOf(csv)).toBe(3);
     expect(csv[1]).toContain('Week 1 · Workout 1,Bench Press,1,185,10,3+,2660,135x6');
@@ -418,7 +416,7 @@ import { exerciseHistory, plateauOf, workoutResults } from './history';
 describe('lift history and plateaus', () => {
   const D = 864e5;
   const mk = (i: number, weight: number, reps: number, rir = 1, id = i + 1): Session => ({
-    id, week: 1, workout: 1, startedAt: i * D, finishedAt: i * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+    id, week: 1, workout: 1, startedAt: i * D, finishedAt: i * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, 
     sets: [1, 2].map((s) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: s, weight, reps: reps - s + 1, at: i * D + s * 6e4, rir })),
   });
   it('tracks the lift by name, oldest first', () => {
@@ -484,13 +482,13 @@ describe('abs extra credit', () => {
 describe('week in review', () => {
   const start = new Date(2026, 10, 30).getTime(); // Monday
   const D = 864e5;
-  const s = (day: number, w: number): Session => ({ id: day + 1, week: 1, workout: 1, startedAt: start + day * D, finishedAt: start + day * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 600, cardioDone: [], sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: w, reps: 8, at: start + day * D }] });
+  const s = (day: number, w: number): Session => ({ id: day + 1, week: 1, workout: 1, startedAt: start + day * D, finishedAt: start + day * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: w, reps: 8, at: start + day * D }] });
   it('sums the week and compares with the one before', () => {
     const r = weekReview(start, {
       sessions: [s(-6, 180), s(1, 190), s(3, 195)], abs: [{ id: 1, kind: 1, startedAt: start + 2 * D, finishedAt: start + 2 * D + 1, sets: [] }],
       body: [{ at: start - D, weight: 200 }, { at: start + 5 * D, weight: 198 }], days: {}, settings: { ...DEFAULT_SETTINGS, bodyweight: 200 }, checkins: [],
     });
-    expect(r).toMatchObject({ workouts: 2, prevWorkouts: 1, abs: 1, absGoal: 2, cardioMin: 20 });
+    expect(r).toMatchObject({ workouts: 2, prevWorkouts: 1, abs: 1, absGoal: 2 });
     expect(r.prs.length).toBe(2);
     expect(r.volumeChange!).toBeGreaterThan(100);
     expect(r.weight!.to).toBeLessThan(r.weight!.from);
@@ -571,7 +569,7 @@ describe('abs out of the plan, skip, pace, comeback, effort bump', () => {
   });
   it('goes up a full step after two sets with 3+ left', () => {
     const at = Date.now() - 864e5;
-    const mk = (rir: number) => [{ id: 1, week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+    const mk = (rir: number) => [{ id: 1, week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null, 
       sets: [1, 2].map((n) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: n, weight: 135, reps: 8, rir, at })) }];
     const easy = suggestWeight(mk(3), 'bench-press', [6, 8], undefined, 10)!;
     expect(easy.bumped).toBe(true);
@@ -581,11 +579,35 @@ describe('abs out of the plan, skip, pace, comeback, effort bump', () => {
   it('suggests the stalest workout after days off', () => {
     const D = 864e5, now = Date.now();
     const w = shredWeek(1).workouts;
-    const ss = (wo: number, d: number) => ({ week: 1, workout: wo, startedAt: now - d * D, finishedAt: now - d * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, cardioSeconds: 0, cardioDone: [],
+    const ss = (wo: number, d: number) => ({ week: 1, workout: wo, startedAt: now - d * D, finishedAt: now - d * D + 3e6, swaps: {}, cursor: 0, timer: null, drop: null, 
       sets: [{ exerciseId: 'x', name: w[wo - 1].exercises[0].name, set: 1, weight: 100, reps: 8, at: now - d * D }] });
     expect(comeback([ss(1, 1)], w.slice(1), w[1], now)).toBeNull();
     const c = comeback([ss(1, 5), ss(2, 4)], [w[1], w[2]], w[1], now)!;
     expect(c.daysOff).toBe(3);
     expect(c.pick.index).toBe(3);
+  });
+});
+
+import { weekCheck, setSeconds, fmtDur, workoutVolume } from './weekcheck';
+describe('weekly muscle check and set timer', () => {
+  it('finds muscles under 10 sets and the workout that fixes them', () => {
+    const now = new Date('2026-12-04T12:00').getTime(); // a Friday
+    const w = shredWeek(1).workouts;
+    const at = now - 864e5;
+    const s = [{ week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null,
+      sets: Array.from({ length: 12 }, (_, i) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: i + 1, weight: 135, reps: 8, at })) }];
+    const r = weekCheck(s, [w[2]], ['chest', 'back'], now);
+    expect(r.show).toBe(true);
+    expect(r.low.map((x) => x.group)).toEqual(['back']);
+    expect(r.low[0].fix!.index).toBe(3);
+    expect(workoutVolume(w[2]).back).toBeGreaterThanOrEqual(10);
+  });
+  it('times sets within sane bounds', () => {
+    expect(setSeconds(undefined, 5000)).toBeUndefined();
+    expect(setSeconds(1000, 43000)).toBe(42);
+    expect(setSeconds(1000, 2000)).toBeUndefined();
+    expect(setSeconds(0 + 1, 1000 * 900)).toBeUndefined();
+    expect(fmtDur(42)).toBe('42s');
+    expect(fmtDur(75)).toBe('1:15');
   });
 });

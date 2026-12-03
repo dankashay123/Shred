@@ -1,4 +1,4 @@
-// Short form guides for every exercise and cardio move in the program.
+// Short form guides for every exercise in the program.
 // Keyed by the exercise slug (see slug() in program.ts).
 
 export interface Guide {
@@ -92,33 +92,3 @@ export const GUIDES: Record<string, Guide> = {
   'dumbbell-reverse-wrist-curl': { muscles: 'Forearm extensors', cues: ['Forearms supported, palms down', 'Raise the backs of your hands', 'Light weight, full range'] },
 };
 
-export const CARDIO_GUIDES: Record<string, string[]> = {
-  'KB Swing': ['Hinge at the hips, not a squat', 'Snap your hips to float the bell to chest height', 'Arms are just ropes'],
-  'Goblet Squat': ['Hold a dumbbell or kettlebell at your chest', 'Squat deep, elbows inside the knees', 'Light weight, steady pace'],
-  'Squat Jump': ['Quarter to half squat, then jump', 'Land softly and go straight into the next rep', 'Swing your arms for height'],
-  'Box Jump': ['Pick a box you can land on softly', 'Land in a quiet half squat', 'Step down; don’t jump down'],
-  'DB Step-up': ['Light dumbbells, knee-height box', 'Drive through the top foot', 'Alternate legs'],
-  'BB Step-up': ['Light bar on your back, knee-height box', 'Drive through the top foot', 'Alternate legs'],
-  Sprints: ['Short all-out bursts, in the gym or on a treadmill', 'Pump your arms', 'Stay tall'],
-  'Running in Place': ['High knees, quick feet', 'Pump your arms', 'The simplest option when the gym is packed'],
-  'Medicine Ball Slam': ['Reach the ball overhead, slam it down hard', 'Hinge to pick it up', 'Use a non-bouncing slam ball'],
-  'Dumbbell Lunge': ['Light dumbbells, alternate legs', 'Back knee toward the floor', 'Keep a steady rhythm'],
-  'Lunge Jumps': ['Lunge, then explode up and switch legs in the air', 'Land softly in the opposite lunge', 'Scale to alternating lunges if needed'],
-  'Side-to-Side Box Shuffle': ['One foot on a low box', 'Hop across, switching feet on top', 'Stay light and quick'],
-  'Sledgehammer Swing': ['Swing a sledgehammer onto a tire', 'Slide your top hand down as it falls', 'Alternate sides'],
-  'Battling Ropes': ['Athletic stance, slight squat', 'Fast alternating waves', 'Keep the waves going to the anchor'],
-  'Rocket Jump': ['Squat down, touch the floor', 'Explode up reaching both arms overhead', 'Land softly and repeat'],
-  'Lateral Bound': ['Bound sideways off one leg', 'Land on the other leg and stick it', 'Bound back'],
-  'Lateral Box Jump': ['Stand beside a low box', 'Jump sideways onto it, step off the other side', 'Repeat back and forth'],
-  'Side Standing Long Jump': ['Stand side-on, jump as far sideways as you can', 'Land on both feet', 'Jump back'],
-  'Mountain Climber': ['Push-up position, hips level', 'Drive the knees to your chest fast', 'Don’t pike your hips up'],
-  'Jump Rope': ['Small hops on the balls of your feet', 'Turn the rope with your wrists', 'Stay relaxed'],
-  'Knee Tuck Jump': ['Jump and pull both knees to your chest', 'Land softly', 'Reset briefly between reps if needed'],
-  'Diagonal Bound': ['Bound forward at an angle off one leg', 'Land on the opposite leg', 'Zig-zag across the floor'],
-  'Tire Flip': ['Squat low, chest against the tire', 'Drive with your legs and hips, not your back', 'Push it over'],
-  'Skipping (in place)': ['Skip in place with high knees', 'Swing opposite arm and leg', 'Light and rhythmic'],
-  Elliptical: ['Highest resistance you can keep up for the full minute', 'Use the handles', 'Go hard'],
-  'DB Clean': ['Light dumbbells at your knees', 'Explode with your hips, catch at the shoulders', 'Lower and repeat'],
-  'Smith Machine Clean': ['Light load on the Smith bar', 'Explode with your hips, flip your elbows up to catch', 'Lower under control'],
-  'Step-up with Knee Raise': ['Step up onto a box', 'Drive the other knee up high at the top', 'Alternate legs'],
-};

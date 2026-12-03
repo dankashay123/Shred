@@ -6,6 +6,9 @@ import { getCloud } from '../lib/cloud';
 import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
 import { comeback } from '../lib/pace';
+import { weekCheck, workoutVolume, LOW } from '../lib/weekcheck';
+import { GROUP_LABEL, GROUPS, type Group } from '../lib/muscles';
+import { absAsSessions } from '../lib/abs';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
@@ -43,6 +46,9 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const next = week.workouts[pos.workout - 1];
   const totalSets = next ? next.exercises.reduce((t, e) => t + e.sets, 0) : 0;
   const cb = !pos.finished && next ? comeback(sessions, week.workouts.filter((w) => !pos.doneSet.has(key(pos.week, w.index))), next) : null;
+  const remainingWk = week.workouts.filter((w) => !pos.doneSet.has(key(pos.week, w.index)));
+  const trainedGroups = GROUPS.filter((g) => g === 'abs' || week.workouts.some((w) => workoutVolume(w)[g] >= 3));
+  const wc = !pos.finished ? weekCheck([...sessions, ...absAsSessions(abs ?? [])], remainingWk, trainedGroups) : null;
   const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === pos.plan);
   const anyFinished = sessions.some((s) => s.finishedAt);
   const cloud = useLiveQuery(() => getCloud(), []);
@@ -163,7 +169,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
               const t = Date.now();
               void db.sessions.add({
                 week: pos.week, workout: pos.workout, startedAt: t, finishedAt: t, sets: [], swaps: {}, cursor: 0,
-                timer: null, drop: null, cardioSeconds: 0, cardioDone: [], round, skipped: true,
+                timer: null, drop: null, round, skipped: true,
                 ...(isCustom ? { plan: 'custom' as const } : {}),
               });
             }}>
@@ -228,6 +234,30 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
         <span>Wk 1</span><span>Phase 2 starts wk 4</span><span>Wk 6</span>
       </div>
       </>}
+
+      {wc && wc.show && wc.low.length > 0 && (() => {
+        const byFix = new Map<string, { label: string; groups: Group[]; start?: () => void }>();
+        for (const l of wc.low) {
+          const k = l.group === 'abs' ? 'abs' : l.fix ? `w${l.fix.index}` : 'none';
+          const label = l.group === 'abs' ? 'Abs extra credit' : l.fix ? `${isCustom ? 'Day' : 'Workout'} ${l.fix.index}` : 'No workout left this week covers it';
+          const cur = byFix.get(k) ?? { label, groups: [], start: l.group === 'abs' ? onAbs : l.fix && !active ? () => onStart(pos.week, l.fix!.index) : undefined };
+          cur.groups.push(l.group);
+          byFix.set(k, cur);
+        }
+        return (
+          <div className="card weekcheck" style={{ marginTop: 14 }}>
+            <div className="eyebrow">This week · under {LOW} sets</div>
+            <div style={{ height: 8 }} />
+            {[...byFix.values()].map((f) => (
+              <div key={f.label} className="spread wcrow">
+                <span>{f.groups.map((g) => `${GROUP_LABEL[g]} ${wc.low.find((l) => l.group === g)!.sets}`).join(' · ')}<span className="faint" style={{ display: 'block', fontSize: 12.5 }}>→ {f.label}</span></span>
+                {f.start && <button className="chip accent" onClick={f.start}>Start</button>}
+              </div>
+            ))}
+            <p className="faint" style={{ fontSize: 12, margin: '8px 0 0' }}>Around 10–20 hard sets a week per muscle is where growth happens. Weeks run Monday to Sunday.</p>
+          </div>
+        );
+      })()}
 
       <div className="h2">Extra credit</div>
       <AbsCard abs={abs} onAbs={onAbs} disabled={!!active} />

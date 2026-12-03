@@ -24,13 +24,13 @@ export function workoutsCsv(sessions: Session[]) {
   const rows: Cell[][] = [];
   for (const s of [...sessions].filter((x) => x.finishedAt).sort((a, b) => a.startedAt - b.startedAt)) {
     const base = [date(s.startedAt), roundOf(s), planOf(s) === 'custom' ? 'Own program' : '6-week plan', labelFor(s)];
-    if (s.skipped || !s.sets.length) { rows.push([...base, s.skipped ? '(skipped)' : '(no sets)', null, null, null, null, null, null, null]); continue; }
+    if (s.skipped || !s.sets.length) { rows.push([...base, s.skipped ? '(skipped)' : '(no sets)', null, null, null, null, null, null, null, null]); continue; }
     for (const x of s.sets) {
       const drop = (x.stages ?? []).map((g) => `${g.weight}x${g.reps}`).join(' ');
-      rows.push([...base, x.name, x.set, x.weight, x.reps, x.rir != null ? (x.rir >= 3 ? '3+' : x.rir) : null, x.weight * x.reps + (x.stages ?? []).reduce((a, g) => a + g.weight * g.reps, 0), drop, time(x.at)]);
+      rows.push([...base, x.name, x.set, x.weight, x.reps, x.rir != null ? (x.rir >= 3 ? '3+' : x.rir) : null, x.weight * x.reps + (x.stages ?? []).reduce((a, g) => a + g.weight * g.reps, 0), drop, x.dur ?? null, time(x.at)]);
     }
   }
-  return toCsv(['Date', 'Round', 'Program', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps', 'Reps left', 'Volume (lb)', 'Dropset stages', 'Time'], rows);
+  return toCsv(['Date', 'Round', 'Program', 'Workout', 'Exercise', 'Set', 'Weight (lb)', 'Reps', 'Reps left', 'Volume (lb)', 'Dropset stages', 'Set time (s)', 'Time'], rows);
 }
 
 export function bodyCsv(body: BodyEntry[]) {

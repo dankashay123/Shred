@@ -163,7 +163,6 @@ export function sessionStats(s: Session) {
   return {
     sets: s.sets.length,
     volume,
-    cardioMin: s.cardioSeconds / 60,
     minutes: s.finishedAt ? Math.round((s.finishedAt - s.startedAt) / 60000) : 0,
   };
 }
@@ -183,11 +182,6 @@ export function prsIn(session: Session, all: Session[]): { name: string; weight:
     if (e1rm(best.weight, best.reps) > priorBest + 0.01) out.push({ name: best.name, weight: best.weight, reps: best.reps });
   }
   return out;
-}
-
-export function pickCardio(pool: string[], last?: string): string {
-  const options = pool.length > 1 ? pool.filter((p) => p !== last) : pool;
-  return options[Math.floor(Math.random() * options.length)];
 }
 
 export const formatClock = (sec: number) => {

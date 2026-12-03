@@ -20,7 +20,7 @@ export interface Workout {
 export interface Week {
   week: number; // 1-6
   phase: 1 | 2;
-  dropset: boolean; // Phase 2: cardio-accelerated rest-pause dropset on the last set
+  dropset: boolean; // Phase 2: rest-pause dropset on the last set
   workouts: Workout[];
 }
 
@@ -192,15 +192,6 @@ export const TOTAL_WORKOUTS = PROGRAM.length * 6;
 
 export const getWorkout = (week: number, index: number) =>
   PROGRAM[week - 1].workouts[index - 1];
-
-export const CARDIO_OPTIONS = [
-  'KB Swing', 'Goblet Squat', 'Squat Jump', 'Box Jump', 'DB Step-up', 'BB Step-up',
-  'Sprints', 'Running in Place', 'Medicine Ball Slam', 'Dumbbell Lunge', 'Lunge Jumps',
-  'Side-to-Side Box Shuffle', 'Sledgehammer Swing', 'Battling Ropes', 'Rocket Jump',
-  'Lateral Bound', 'Lateral Box Jump', 'Side Standing Long Jump', 'Mountain Climber',
-  'Jump Rope', 'Knee Tuck Jump', 'Diagonal Bound', 'Tire Flip', 'Skipping (in place)',
-  'Elliptical', 'DB Clean', 'Smith Machine Clean', 'Step-up with Knee Raise',
-];
 
 export const DROPSET_HOW =
   'Take the last set to failure. Rack it and run in place 15–20 s. Pick it back up and rep to failure again. ' +

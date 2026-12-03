@@ -11,11 +11,11 @@ export interface SetLog {
   stages?: Stage[]; // rest-pause dropset: stage 2 and 3
   at: number;
   rir?: number; // effort: reps left in the tank (0 = failure, 3 = 3+)
+  dur?: number; // seconds the set took (end of rest → logged)
 }
 
 export type Timer =
   | { kind: 'rest'; endsAt: number; total: number; label: string; key?: string; why?: string }
-  | { kind: 'cardio'; endsAt: number; total: number; label: string } // old sessions only
   | { kind: 'pause'; endsAt: number; total: number; label: string };
 
 export interface DropState { stage: 2 | 3; stages: Stage[]; weight: number; reps: number }
@@ -31,11 +31,10 @@ export interface Session {
   cursor: number; // current exercise index
   timer: Timer | null;
   drop: DropState | null;
-  cardioSeconds: number;
-  cardioDone: string[];
   round?: number; // program run-through (1 = first 6 weeks). Missing = 1.
   skipped?: boolean; // marked done without training
   skippedEx?: string[]; // exercises skipped in this workout
+  setStartedAt?: number; // when the current set's clock started (rest ended)
   plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 
@@ -89,8 +88,8 @@ export interface Settings {
   restSeconds: number; // rest timer between sets
   smartRest: boolean; // longer rests for heavy compound lifts, shorter for isolation
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
+  backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken
   loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)
-  cardioSeconds: number; // old: cardio acceleration length
   favorites: string[];
   sound: boolean;
   lastBackupAt: number | null;
@@ -119,7 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   smartRest: true,
   restByLift: {},
   loadAs: {},
-  cardioSeconds: 60,
+  backups: {},
   favorites: [],
   sound: true,
   lastBackupAt: null,

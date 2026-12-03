@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { db, getSettings, type Session, type SetLog } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { StandingLine } from './Standards';
+import { fmtDur } from '../lib/weekcheck';
 import { exerciseHistory, plateauOf, type HistPoint, type Plateau } from '../lib/history';
 import { REP_BUCKETS, bucketLabel } from '../lib/stats';
 import { effortLabel } from './Effort';
@@ -128,7 +129,7 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
                     const idx = p.session.sets.indexOf(x);
                     return (
                       <button key={idx} className={x === p.best ? 'top' : ''} onClick={() => setEdit({ sid: p.session.id!, idx })}>
-                        {setText(x)}{x.rir != null && <span className="faint"> · {effortLabel(x.rir).toLowerCase()}</span>}
+                        {setText(x)}{x.rir != null && <span className="faint"> · {effortLabel(x.rir).toLowerCase()}</span>}{x.dur != null && <span className="faint"> · {fmtDur(x.dur)}</span>}
                       </button>
                     );
                   })}
