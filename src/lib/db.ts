@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { DEFAULT_GEAR, type Gear } from './gear';
 
 export interface Stage { weight: number; reps: number }
 
@@ -94,9 +95,13 @@ export interface Settings {
   foodSwaps: Record<string, string>; // "group:original item" -> replacement
   barWeight: number;
   track: 'shred' | 'custom'; // which program the current round follows
+  gear: Gear; // your gym's plates, dumbbells and stacks
 }
 
-export interface DayLog { type?: 'workout' | 'rest'; eaten: string[] }
+/** One extra food logged on a day. Macros are per serving; n = servings. */
+export interface FoodEntry { name: string; p: number; c: number; f: number; kcal?: number; n: number; at: number }
+
+export interface DayLog { type?: 'workout' | 'rest'; eaten: string[]; foods?: FoodEntry[] }
 
 export const today = () => {
   const d = new Date();
@@ -114,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   foodSwaps: {},
   barWeight: 45,
   track: 'shred',
+  gear: DEFAULT_GEAR,
 };
 
 export async function getSettings(): Promise<Settings> {

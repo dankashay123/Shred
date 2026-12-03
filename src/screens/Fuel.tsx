@@ -8,6 +8,8 @@ import { db, saveSettings, today, type DayLog, type Session, type Settings } fro
 import { position } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
+import { FoodSheet, macroLine } from '../components/FoodSheet';
+import { PLAN_ITEM_MACROS, sumMacros } from '../data/foods';
 
 const ROMAN = ['', 'I', 'II', 'III'];
 const PHASE_WEEKS = ['', 'Week 1', 'Weeks 2–3', 'Weeks 4–6'];
@@ -19,6 +21,7 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
   const [editBw, setEditBw] = useState(false);
   const [swapFor, setSwapFor] = useState<{ group: SwapGroup; text: string } | null>(null);
   const [openMeal, setOpenMeal] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   if (!log) return null;
 
@@ -35,6 +38,16 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
   const eaten = new Set(log.eaten);
   const doneCount = meals.filter((m) => eaten.has(m.key)).length;
   const sample = SAMPLE_TOTALS[`${phase}-${day}`];
+
+  // What you've eaten today: checked plan meals (food swaps count as the original) plus extras.
+  const planEaten = mealPlan(phase, day)
+    .filter((m) => eaten.has(m.key))
+    .flatMap((m) => m.items)
+    .flatMap((i) => (!i.supp && PLAN_ITEM_MACROS[i.text] ? [PLAN_ITEM_MACROS[i.text]] : []));
+  const foods = log.foods ?? [];
+  const got = sumMacros([...planEaten, ...foods]);
+  const mealMacros = (key: string) => sumMacros(mealPlan(phase, day).find((m) => m.key === key)!.items.flatMap((i) => (!i.supp && PLAN_ITEM_MACROS[i.text] ? [PLAN_ITEM_MACROS[i.text]] : [])));
+  const pct = (a: number, b: number) => `${Math.min(100, (a / Math.max(1, b)) * 100)}%`;
 
   const caffeinePlanned = mealPlan(phase, day).flatMap((m) => m.items).reduce((a, i) => a + (i.caffeineMg ?? 0), 0);
   const caffeineTaken = mealPlan(phase, day)
@@ -94,12 +107,16 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
             <button className="chip" onClick={() => { setBwDraft(''); setEditBw(true); }}>{bw} lb · edit</button>
           </div>
           <div className="macros">
-            <div><div className="v">{t.p}<small>g</small></div><div className="l">Protein</div></div>
-            <div><div className="v">{t.cMin ? '≥' : ''}{t.c}<small>g</small></div><div className="l">Carbs</div></div>
-            <div><div className="v">{t.f}<small>g</small></div><div className="l">Fat</div></div>
+            {([['Protein', got.p, t.p, ''], ['Carbs', got.c, t.c, t.cMin ? '≥' : ''], ['Fat', got.f, t.f, '']] as const).map(([l, g, goal, pre]) => (
+              <div key={l}>
+                <div className="v">{Math.round(g)}<small>g</small></div>
+                <div className={`mbar ${g > goal * 1.1 && !pre ? 'over' : ''}`}><i style={{ width: pct(g, goal) }} /></div>
+                <div className="l">{l} <span className="goal">/ {pre}{goal}</span></div>
+              </div>
+            ))}
           </div>
           <div className="spread" style={{ marginTop: 14 }}>
-            <span className="muted" style={{ fontSize: 14 }}>≈ {t.kcal.toLocaleString()} kcal</span>
+            <span className="muted" style={{ fontSize: 14 }}>{Math.round(got.kcal).toLocaleString()} / {t.kcal.toLocaleString()} kcal</span>
             <span className="muted" style={{ fontSize: 14 }}>{doneCount}/{meals.length} {settings.showSupps ? 'items' : 'meals'} done</span>
           </div>
           <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${(doneCount / Math.max(1, meals.length)) * 100}%` }} /></div>
@@ -116,6 +133,24 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
       )}
 
       <div className="h2 spread">
+        <span>Extras</span>
+        <button className="chip accent" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> Add food</button>
+      </div>
+      {foods.length ? (
+        <div className="card">
+          {foods.map((f, i) => (
+            <div key={f.at + '-' + i} className="foodrow">
+              <span className="nm">{f.n !== 1 ? `${f.n} × ` : ''}{f.name}<span className="faint">{macroLine(f, f.n)}</span></span>
+              <button className="edicon danger" aria-label={`Remove ${f.name}`} onClick={() => saveLog({ foods: foods.filter((_, j) => j !== i) })}><Icon name="x" size={14} /></button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="muted" style={{ fontSize: 13.5, margin: 0 }}>Ate something off the plan? Add it and it counts toward today's macros. Checked meals below count automatically.</p>
+      )}
+      {!t && (got.kcal > 0) && <p className="muted" style={{ fontSize: 13.5 }}>Today so far: {macroLine(got)}. Add your body weight above to see targets.</p>}
+
+      <div className="h2 spread">
         <span>{day === 'rest' && phase === 3 ? 'High-carb day' : 'Meals'}</span>
         <span className="muted" style={{ fontSize: 13, fontFamily: 'var(--body)', textTransform: 'none', fontWeight: 500 }}>Tap a food to swap it</span>
       </div>
@@ -130,6 +165,7 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
               <button style={{ flex: 1, textAlign: 'left' }} onClick={() => setOpenMeal(openMeal === m.key ? null : m.key)}>
                 <div className="display" style={{ fontSize: 20 }}>{m.title}</div>
                 {m.when && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{m.when}</div>}
+                {!m.supp && mealMacros(m.key).kcal > 0 && <div className="faint" style={{ fontSize: 11.5, marginTop: 3, fontFamily: 'var(--mono)' }}>≈ {macroLine(mealMacros(m.key))}</div>}
               </button>
               <button className={`check ${done ? 'on' : ''}`} aria-label={`Mark ${m.title} ${done ? 'not done' : 'done'}`} onClick={() => toggleMeal(m.key)}>
                 <Icon name="check" size={20} stroke={3} />
@@ -177,6 +213,8 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
           <div style={{ fontSize: 13 }}>{SUPPLEMENT_NOTE}</div>
         </div>
       </div>
+
+      <FoodSheet open={adding} onClose={() => setAdding(false)} onAdd={(e) => void saveLog({ foods: [...foods, e] })} />
 
       <Sheet open={!!swapFor} onClose={() => setSwapFor(null)} title={swapFor ? `Swap: ${SWAPS[swapFor.group].title}` : ''}>
         {swapFor && (() => {
