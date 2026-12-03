@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SetLog, Stage } from '../lib/db';
 import { Stepper } from './Stepper';
+import { EffortPicker } from './Effort';
 
 /** Edit weight/reps of a logged set, including rest-pause dropset stages. */
 export function SetEditor({ set, onSave, onDelete, onCancel }: {
@@ -12,6 +13,7 @@ export function SetEditor({ set, onSave, onDelete, onCancel }: {
   const [weight, setWeight] = useState(set.weight);
   const [reps, setReps] = useState(set.reps);
   const [stages, setStages] = useState<Stage[]>(set.stages ?? []);
+  const [rir, setRir] = useState<number | undefined>(set.rir);
   const setStage = (i: number, patch: Partial<Stage>) =>
     setStages(stages.map((s, j) => (j === i ? { ...s, ...patch } : s)));
 
@@ -22,6 +24,7 @@ export function SetEditor({ set, onSave, onDelete, onCancel }: {
         <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={5} decimal />
         <Stepper label="Reps" value={reps} onChange={setReps} step={1} />
       </div>
+      {!stages.length && <EffortPicker value={rir} onChange={setRir} />}
       {stages.map((st, i) => (
         <div key={i} style={{ marginTop: 14 }}>
           <div className="spread">
@@ -35,7 +38,7 @@ export function SetEditor({ set, onSave, onDelete, onCancel }: {
         </div>
       ))}
       <div className="stack" style={{ marginTop: 16 }}>
-        <button className="btn sm" onClick={() => onSave({ ...set, weight, reps, stages: stages.length ? stages : undefined })}>Save</button>
+        <button className="btn sm" onClick={() => onSave({ ...set, weight, reps, stages: stages.length ? stages : undefined, rir })}>Save</button>
         {onCancel && <button className="btn sm ghost" onClick={onCancel}>Cancel</button>}
         <button className="btn sm danger" onClick={onDelete}>Delete set</button>
       </div>

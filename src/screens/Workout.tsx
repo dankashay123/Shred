@@ -9,6 +9,8 @@ import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
 import { SetEditor, removeSet } from '../components/SetEditor';
 import { GuideSheet } from '../components/GuideSheet';
+import { EffortPicker, effortLabel } from '../components/Effort';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { CARDIO_GUIDES } from '../data/guides';
 import { isBarbell, plateMath, warmups } from '../lib/plates';
 
@@ -64,7 +66,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(midReps);
   const prefill = useRef<{ weight: number; reps: number } | null>(null);
+  const [rir, setRir] = useState<number | undefined>(undefined);
   useEffect(() => {
+    setRir(undefined);
     if (prefill.current) {
       setWeight(prefill.current.weight);
       setReps(prefill.current.reps);
@@ -147,12 +151,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       });
       return;
     }
-    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now() });
+    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
 
   async function finishDrop(stages: Stage[]) {
     const d = session.drop!;
-    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: d.weight, reps: d.reps, stages, at: Date.now() });
+    await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: d.weight, reps: d.reps, stages, at: Date.now(), rir: 0 });
   }
 
   /**
@@ -180,7 +184,10 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }
 
   // ---------- sheets ----------
-  const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | { edit: number }>(null);
+  const [sheet, setSheet] = useState<null | 'list' | 'swap' | 'guide' | 'note' | { edit: number }>(null);
+  const note = useLiveQuery(async () => ((await db.kv.get(`note:${ex.id}`))?.value as string | undefined) ?? '', [ex.id]);
+  const [noteDraft, setNoteDraft] = useState('');
+  const openNote = () => { setNoteDraft(note ?? ''); setSheet('note'); };
   const [swapName, setSwapName] = useState('');
   const openEdit = (i: number) => setSheet({ edit: i });
 
@@ -336,6 +343,15 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             {ex.note && <div style={{ marginTop: 6 }}>{ex.note}</div>}
           </div>
 
+          {note ? (
+            <button className="notecard" onClick={openNote}>
+              <span className="eyebrow">Your note</span>
+              <span>{note}</span>
+            </button>
+          ) : (
+            <button className="linkbtn" onClick={openNote}><Icon name="plus" size={13} /> Add a note for next time</button>
+          )}
+
           {exDone ? (
             <div className="card" style={{ marginTop: 20 }}>All sets done here. Pick another exercise from the list.</div>
           ) : (
@@ -344,6 +360,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
               <Stepper label="Reps" value={reps} onChange={setReps} step={1} />
             </div>
           )}
+          {!exDone && !dropHere && <EffortPicker value={rir} onChange={setRir} />}
 
           {!exDone && barbell && weight > 0 && <Plates weight={weight} bar={settings.barWeight} />}
 
@@ -372,7 +389,10 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 return (
                   <button key={i} onClick={() => openEdit(i)}>
                     <span className="s">Set {s.set}</span>
-                    <span className="v">{fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}</span>
+                    <span className="v">
+                      {fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}
+                      {s.rir != null && !s.stages?.length && <span className="faint" style={{ fontWeight: 400 }}> · {effortLabel(s.rir)}</span>}
+                    </span>
                     <Icon name="check" size={18} />
                   </button>
                 );
@@ -428,6 +448,20 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           }}>
             Discard workout
           </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'note'} onClose={() => setSheet(null)} title={`Note · ${ex.name}`}>
+        <p className="muted" style={{ fontSize: 13.5, marginTop: -6 }}>Shows up every time you do this exercise. Seat height, grip, which rack, what hurt…</p>
+        <textarea className="textin" rows={4} style={{ borderRadius: 18, resize: 'none' }} value={noteDraft}
+          placeholder="e.g. Seat on notch 4. Left shoulder tight, warm up more." onChange={(e) => setNoteDraft(e.target.value)} />
+        <div className="stack" style={{ marginTop: 12 }}>
+          <button className="btn sm" onClick={async () => {
+            if (noteDraft.trim()) await db.kv.put({ key: `note:${ex.id}`, value: noteDraft.trim() });
+            else await db.kv.delete(`note:${ex.id}`);
+            setSheet(null);
+          }}>Save note</button>
+          {note && <button className="btn sm danger" onClick={async () => { await db.kv.delete(`note:${ex.id}`); setSheet(null); }}>Delete note</button>}
         </div>
       </Sheet>
 

@@ -644,3 +644,84 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
 .guide-cues { margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.55; }
 .guide-cues li + li { margin-top: 6px; }
 .guide-cues li::marker { color: var(--accent-hi); font-family: var(--mono); font-size: 12px; }
+
+/* ---------- effort & notes ---------- */
+
+.effort { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.effort-opts { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.effort-opts button {
+  padding: 9px 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.effort-opts button.on { color: var(--accent-hi); border-color: var(--line-hi); background: rgba(167, 139, 250, 0.1); box-shadow: 0 0 14px -6px var(--glow); }
+.notecard {
+  display: flex; flex-direction: column; gap: 4px;
+  width: 100%; text-align: left;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-hi);
+  background: rgba(167, 139, 250, 0.05);
+  font-size: 14px; line-height: 1.4;
+}
+textarea.textin { font-family: var(--body); }
+
+/* ---------- records ---------- */
+
+.records { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.records > div { padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.records > div b { display: block; margin-top: 6px; font-family: var(--display); font-weight: 300; font-size: 15px; font-variant-numeric: tabular-nums; }
+.records > div.none b { color: var(--faint); }
+
+/* ---------- body ---------- */
+
+.photogrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.photo {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo span {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 16px 8px 6px;
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase;
+  background: linear-gradient(transparent, rgba(0,0,0,0.85));
+  text-align: left;
+}
+.photo.add { display: grid; place-items: center; align-content: center; gap: 8px; border-style: dashed; color: var(--muted); }
+.photo.add span { position: static; background: none; padding: 0; text-align: center; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; display: block; margin-bottom: 8px; }
+.compare select { font-size: 12px; padding: 10px 12px; }
+.measuregrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.measuregrid label { display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- calendar ---------- */
+
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 16px; }
+.cal .dow { text-align: center; font-family: var(--mono); font-size: 10px; color: var(--faint); padding-bottom: 4px; }
+.cal .day {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-family: var(--mono); font-size: 12px;
+  color: var(--muted);
+}
+.cal .day.trained { background: rgba(167, 139, 250, 0.18); color: var(--accent-hi); box-shadow: 0 0 0 1px var(--line-hi) inset, 0 0 14px -4px var(--glow); }
+.cal .day.skipped { box-shadow: 0 0 0 1px var(--faint) inset; border: 1px dashed transparent; color: var(--faint); }
+.cal .day.today { color: var(--text); font-weight: 600; outline: 1px solid var(--text); outline-offset: -1px; }
+.cal .day.picked { background: var(--accent-hi); color: var(--accent-ink); }
+.sixrow { display: grid; grid-template-columns: 34px repeat(6, 1fr); gap: 6px; align-items: center; }
+.sixrow + .sixrow { margin-top: 6px; }
+.sixrow i, .legend { display: block; height: 16px; border-radius: 6px; background: var(--surface-3); }
+.sixrow i.done, .legend.done { background: var(--accent-hi); box-shadow: 0 0 10px -2px var(--glow); }
+.sixrow i.skipped, .legend.skipped { background: transparent; border: 1px dashed var(--muted); }
+.sixrow i.next, .legend.next { background: transparent; box-shadow: 0 0 0 1.5px var(--text) inset; }
+.legend { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 4px; }

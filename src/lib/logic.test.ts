@@ -119,3 +119,33 @@ describe('nutrition', () => {
     expect(mealPlan(3, 'rest').some((m) => m.title === 'Lunch')).toBe(true);
   });
 });
+
+import { weightTrend, recordsByRange, streaks } from './stats';
+
+describe('stats', () => {
+  const D = 864e5;
+  const t0 = new Date(2026, 11, 1, 9).getTime();
+  it('smooths weight toward new readings', () => {
+    const t = weightTrend([{ at: t0, weight: 200 }, { at: t0 + D, weight: 190 }]);
+    expect(t[1].trend).toBeCloseTo(199, 5);
+    const gap = weightTrend([{ at: t0, weight: 200 }, { at: t0 + 3 * D, weight: 190 }]);
+    expect(gap[1].trend).toBeLessThan(199);
+  });
+  it('finds the heaviest set per rep range', () => {
+    const s = mk({ sets: [
+      { exerciseId: 'squat', name: 'Squat', set: 1, weight: 315, reps: 3, at: 1 },
+      { exerciseId: 'squat', name: 'Squat', set: 2, weight: 275, reps: 7, at: 1 },
+      { exerciseId: 'squat', name: 'Squat', set: 3, weight: 275, reps: 8, at: 1 },
+    ] });
+    const r = recordsByRange([s], 'squat');
+    expect(r[0].best).toMatchObject({ weight: 315, reps: 3 });
+    expect(r[1].best).toMatchObject({ weight: 275, reps: 8 });
+    expect(r[2].best).toBeNull();
+  });
+  it('lets one rest day keep a streak alive', () => {
+    const at = (d: number) => mk({ id: d, startedAt: t0 + d * D, finishedAt: t0 + d * D + 1 });
+    const s = [at(0), at(1), at(3), at(4), at(8), at(9)];
+    expect(streaks(s, t0 + 9 * D)).toMatchObject({ current: 2, longest: 4 });
+    expect(streaks(s, t0 + 13 * D).current).toBe(0);
+  });
+});

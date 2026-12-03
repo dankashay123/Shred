@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react';
 import { TOTAL_WORKOUTS, getWorkout } from '../data/program';
-import { db, roundOf, type Session } from '../lib/db';
+import { db, roundOf, type Session, type Settings } from '../lib/db';
+import { bucketLabel, recordsByRange } from '../lib/stats';
+import { shareCard } from '../lib/shareCard';
+import { prsIn } from '../lib/logic';
+import { effortLabel } from '../components/Effort';
+import { Body } from './Body';
+import { Calendar } from './Calendar';
+import { Icon } from '../components/Icon';
 import { SetEditor, removeSet } from '../components/SetEditor';
 import { e1rm, sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
@@ -27,7 +34,14 @@ function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: n
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-export function Progress({ sessions, round, canReopen, onReopen }: { sessions: Session[]; round: number; canReopen: boolean; onReopen: (id: number) => void }) {
+type View = 'lifts' | 'body' | 'calendar';
+
+export function Progress({ sessions, settings, canReopen, onReopen }: { sessions: Session[]; settings: Settings; canReopen: boolean; onReopen: (id: number) => void }) {
+  const round = settings.round;
+  const [view, setView] = useState<View>(() => {
+    try { return (localStorage.getItem('shred:progressView') as View) || 'lifts'; } catch { return 'lifts'; }
+  });
+  const pickView = (v: View) => { setView(v); try { localStorage.setItem('shred:progressView', v); } catch { /* ignore */ } };
   const done = useMemo(() => sessions.filter((s) => s.finishedAt).sort((a, b) => a.startedAt - b.startedAt), [sessions]);
   const [exOpen, setExOpen] = useState<ExHistory | null>(null);
   const [sesId, setSesId] = useState<number | null>(null);
@@ -66,6 +80,16 @@ export function Progress({ sessions, round, canReopen, onReopen }: { sessions: S
     <div className="screen">
       <div className="topline"><h1 className="h1">Progress</h1></div>
 
+      <div className="seg" style={{ marginBottom: 16 }}>
+        {(['lifts', 'body', 'calendar'] as View[]).map((v) => (
+          <button key={v} className={view === v ? 'on' : ''} onClick={() => pickView(v)}>{v}</button>
+        ))}
+      </div>
+
+      {view === 'body' && <Body sessions={sessions} settings={settings} />}
+      {view === 'calendar' && <Calendar sessions={sessions} round={round} />}
+      {view === 'lifts' && (<>
+
       <div className="stats">
         <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}<small>/{TOTAL_WORKOUTS}</small></div></div>
         <div className="stat"><div className="eyebrow">Cardio accel.</div><div className="v">{Math.round(totals.cardio / 60)}<small>min</small></div></div>
@@ -73,7 +97,7 @@ export function Progress({ sessions, round, canReopen, onReopen }: { sessions: S
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
 
-      <div className="h2">Strength</div>
+      <div className="h2">Strength · tap for records</div>
       {exercises.length === 0 ? (
         <div className="empty">Estimated maxes show up here once you've logged weighted sets.</div>
       ) : (
@@ -110,12 +134,23 @@ export function Progress({ sessions, round, canReopen, onReopen }: { sessions: S
           );
         })
       )}
+      </>)}
 
       <Sheet open={!!exOpen} onClose={() => setExOpen(null)} title={exOpen?.name}>
         {exOpen && (
           <>
-            <Spark values={exOpen.points.map((p) => p.e1rm)} w={320} h={90} />
-            <div style={{ marginTop: 12 }}>
+            {exOpen.points.length > 1 && <Spark values={exOpen.points.map((p) => p.e1rm)} w={320} h={90} />}
+            <div className="eyebrow" style={{ margin: '18px 0 8px' }}>Records by rep range</div>
+            <div className="records">
+              {recordsByRange(done, exOpen.id).map(({ range, best }) => (
+                <div key={range[0]} className={best ? '' : 'none'}>
+                  <span className="eyebrow">{bucketLabel(range)} reps</span>
+                  <b>{best ? `${best.weight} × ${best.reps}` : '–'}</b>
+                </div>
+              ))}
+            </div>
+            <div className="eyebrow" style={{ margin: '18px 0 0' }}>Sessions</div>
+            <div style={{ marginTop: 4 }}>
               {[...exOpen.points].reverse().map((p, i) => (
                 <div key={i} className="exrow" style={{ cursor: 'default' }}>
                   <span className="nm">{fmtDate(p.at)}<div className="faint" style={{ fontSize: 12.5 }}>Best set {p.best.weight} × {p.best.reps}</div></span>
@@ -154,10 +189,16 @@ export function Progress({ sessions, round, canReopen, onReopen }: { sessions: S
                 <span className="nm" style={{ fontSize: 14 }}>{x.name} <span className="faint">· set {x.set}</span></span>
                 <span className="num" style={{ fontSize: 14, fontWeight: 600 }}>
                   {x.weight || 'BW'} × {x.reps}{x.stages?.length ? ` → ${x.stages.map((s) => `${s.weight || 'BW'}×${s.reps}`).join(' → ')}` : ''}
+                  {x.rir != null && <span className="faint" style={{ fontWeight: 400 }}> · {effortLabel(x.rir)}</span>}
                 </span>
               </button>
             ))}
             <div className="stack" style={{ marginTop: 18 }}>
+              {!sesOpen.skipped && sesOpen.sets.length > 0 && (
+                <button className="btn sm" onClick={() => shareCard(sesOpen, prsIn(sesOpen, sessions))}>
+                  <Icon name="share" size={18} /> Share card
+                </button>
+              )}
               <button className="btn sm ghost" disabled={!canReopen} onClick={() => {
                 if (!confirm(sesOpen.skipped ? 'Do this workout now instead of skipping it?' : 'Reopen this workout to log more sets?')) return;
                 onReopen(sesOpen.id!);

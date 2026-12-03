@@ -10,6 +10,7 @@ export interface SetLog {
   reps: number;
   stages?: Stage[]; // rest-pause dropset: stage 2 and 3
   at: number;
+  rir?: number; // effort: reps left in the tank (0 = failure, 3 = 3+)
 }
 
 export type Timer =
@@ -39,14 +40,42 @@ export const roundOf = (s: Session) => s.round ?? 1;
 
 export interface KV { key: string; value: unknown }
 
+/** One body check-in. Any field can be missing. Measurements in inches. */
+export interface BodyEntry {
+  id?: number;
+  at: number;
+  weight?: number;
+  waist?: number;
+  chest?: number;
+  arm?: number;
+  hips?: number;
+  thigh?: number;
+}
+
+export interface Photo {
+  id?: number;
+  at: number;
+  label: string; // e.g. "Week 0"
+  blob: Blob; // downscaled JPEG
+}
+
 class ShredDB extends Dexie {
   sessions!: Table<Session, number>;
   kv!: Table<KV, string>;
+  body!: Table<BodyEntry, number>;
+  photos!: Table<Photo, number>;
   constructor() {
     super('shred');
     this.version(1).stores({
       sessions: '++id, [week+workout], startedAt, finishedAt',
       kv: 'key',
+    });
+    // v2 adds body tracking. Existing data is kept as-is.
+    this.version(2).stores({
+      sessions: '++id, [week+workout], startedAt, finishedAt',
+      kv: 'key',
+      body: '++id, at',
+      photos: '++id, at',
     });
   }
 }
