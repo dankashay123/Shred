@@ -270,3 +270,53 @@ describe('report card', () => {
     expect(buildReport(3, sessions, body, [])).toBeNull();
   });
 });
+
+import { swapOptions } from '../data/alternatives';
+import { PLAN_ITEM_MACROS, sumMacros } from '../data/foods';
+import { DEFAULT_GEAR, equipOf, snapLoad, stepLoad } from './gear';
+
+describe('smart swaps', () => {
+  it('every program exercise has alternatives', () => {
+    const missing = PROGRAM.flatMap((w) => w.workouts).flatMap((wo) => wo.exercises)
+      .filter((e) => (swapOptions(e.id, e.name)?.options.length ?? 0) < 2).map((e) => e.name);
+    expect([...new Set(missing)]).toEqual([]);
+  });
+  it('never offers the exercise itself', () => {
+    const s = swapOptions('barbell-bench-press', 'Barbell Bench Press');
+    expect(s!.options.some((o) => o.name === 'Barbell Bench Press')).toBe(false);
+  });
+});
+
+describe('food log', () => {
+  it('every plan food has macros', () => {
+    const missing = new Set<string>();
+    for (const phase of [1, 2, 3] as const) for (const day of ['workout', 'rest'] as const)
+      mealPlan(phase, day).flatMap((m) => m.items).forEach((i) => { if (!i.supp && !PLAN_ITEM_MACROS[i.text]) missing.add(i.text); });
+    expect([...missing]).toEqual([]);
+  });
+  it('sums servings', () => {
+    expect(sumMacros([{ p: 10, c: 20, f: 5, n: 2 }, { p: 1, c: 1, f: 1, kcal: 100 }])).toEqual({ p: 21, c: 41, f: 11, kcal: 2 * 165 + 100 });
+  });
+});
+
+describe('gym equipment', () => {
+  it('knows how lifts are loaded', () => {
+    expect(equipOf('barbell-bench-press', 'Barbell Bench Press')).toBe('barbell');
+    expect(equipOf('x', 'Incline Dumbbell Press')).toBe('dumbbell');
+    expect(equipOf('x', 'Leg Press')).toBe('plates');
+    expect(equipOf('x', 'Triceps Pressdown')).toBe('stack');
+  });
+  it('snaps barbell loads to plates you own', () => {
+    const no25 = { ...DEFAULT_GEAR, plates: [45, 25, 10, 5] };
+    expect(snapLoad(141, 'barbell', DEFAULT_GEAR, 45)).toBe(140);
+    expect(snapLoad(141, 'barbell', { ...DEFAULT_GEAR, plates: [...DEFAULT_GEAR.plates, 1.25] }, 45)).toBe(140);
+    expect(snapLoad(142, 'barbell', { ...DEFAULT_GEAR, plates: [...DEFAULT_GEAR.plates, 1.25] }, 45)).toBe(142.5);
+    expect(snapLoad(137.5, 'barbell', no25, 45) % 10).toBe(5);
+    expect(stepLoad(135, 1, 'barbell', no25, 45)).toBe(145);
+  });
+  it('clamps dumbbells to the rack', () => {
+    expect(snapLoad(200, 'dumbbell', DEFAULT_GEAR, 45)).toBe(120);
+    expect(snapLoad(31, 'dumbbell', { ...DEFAULT_GEAR, dbStep: 2.5 }, 45)).toBe(30);
+    expect(stepLoad(120, 1, 'dumbbell', DEFAULT_GEAR, 45)).toBe(120);
+  });
+});

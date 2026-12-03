@@ -4,6 +4,7 @@ import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
+import { ALL_PLATES, DEFAULT_GEAR, type Gear } from '../lib/gear';
 
 const DURATIONS = [30, 45, 60, 75, 90];
 
@@ -47,14 +48,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         </div>
       </div>
 
-      <div className="card">
-        <div className="eyebrow" style={{ marginBottom: 10 }}>Barbell weight (for plate math)</div>
-        <div className="seg">
-          {[45, 35, 33].map((b) => (
-            <button key={b} className={settings.barWeight === b ? 'on' : ''} onClick={() => saveSettings({ barWeight: b })}>{b} lb</button>
-          ))}
-        </div>
-      </div>
+      <GymCard settings={settings} />
 
       <div className="card spread">
         <div>
@@ -123,5 +117,66 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
 
       <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · your data stays on this phone and your own backups</p>
     </div>
+  );
+}
+
+/** Your gym's equipment: suggestions, warm-ups and dropsets snap to loads you can set up. */
+function GymCard({ settings }: { settings: Settings }) {
+  const gear: Gear = { ...DEFAULT_GEAR, ...(settings.gear ?? {}) };
+  const set = (patch: Partial<Gear>) => saveSettings({ gear: { ...gear, ...patch } });
+  const togglePlate = (p: number) => {
+    const has = gear.plates.includes(p);
+    if (has && gear.plates.length === 1) return;
+    void set({ plates: has ? gear.plates.filter((x) => x !== p) : [...gear.plates, p].sort((a, b) => b - a) });
+  };
+  return (
+    <>
+      <div className="h2">Your gym</div>
+      <div className="card stack">
+        <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.45 }}>
+          Suggested weights, warm-ups, dropsets and the +/− buttons snap to loads you can actually set up here.
+        </p>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Barbell</div>
+          <div className="seg">
+            {[45, 35, 33].map((b) => (
+              <button key={b} className={settings.barWeight === b ? 'on' : ''} onClick={() => saveSettings({ barWeight: b })}>{b} lb</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Plates you have</div>
+          <div className="chips">
+            {ALL_PLATES.map((p) => (
+              <button key={p} className={gear.plates.includes(p) ? 'on' : ''} onClick={() => togglePlate(p)}>{p} lb</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Dumbbells go up by</div>
+          <div className="seg">
+            {[2.5, 5].map((v) => (
+              <button key={v} className={gear.dbStep === v ? 'on' : ''} onClick={() => set({ dbStep: v })}>{v} lb</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Heaviest dumbbell</div>
+          <div className="seg">
+            {[50, 75, 100, 120, 150].map((v) => (
+              <button key={v} className={gear.dbMax === v ? 'on' : ''} onClick={() => set({ dbMax: v })}>{v}</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Cable &amp; machine stacks go up by</div>
+          <div className="seg">
+            {[5, 7.5, 10, 12.5, 15].map((v) => (
+              <button key={v} className={gear.stackStep === v ? 'on' : ''} onClick={() => set({ stackStep: v })}>{v}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

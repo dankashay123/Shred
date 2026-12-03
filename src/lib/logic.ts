@@ -1,4 +1,4 @@
-import { PROGRAM, TOTAL_WORKOUTS } from '../data/program';
+import { PROGRAM, TOTAL_WORKOUTS, slug } from '../data/program';
 import { roundOf, type Session, type SetLog } from './db';
 import { planOf, planState, shredWeek, type PlanId } from './plan';
 
@@ -6,6 +6,12 @@ import { planOf, planState, shredWeek, type PlanId } from './plan';
 export const e1rm = (w: number, r: number) => (r <= 1 ? w : w * (1 + r / 30));
 
 export const roundTo = (n: number, step = 5) => Math.round(n / step) * step;
+
+/**
+ * Sets count as "this exercise" by what was actually performed (its name), so a swap
+ * to dumbbells doesn't feed the barbell numbers, and vice versa.
+ */
+export const isExercise = (x: Pick<SetLog, 'name'>, key: string) => slug(x.name) === key;
 
 export const fmtRange = ([lo, hi]: [number, number]) => `${lo}–${hi}`;
 
@@ -26,7 +32,7 @@ export function suggestWeight(
   // Most recent session that has a weighted set for this exercise.
   let sets: SetLog[] = [];
   for (const s of sessions) {
-    sets = s.sets.filter((x) => x.exerciseId === exerciseId && x.weight > 0 && x.reps > 0);
+    sets = s.sets.filter((x) => isExercise(x, exerciseId) && x.weight > 0 && x.reps > 0);
     if (sets.length) break;
   }
   if (!sets.length) return null;
@@ -48,19 +54,26 @@ export interface NextSetAdvice { weight: number; dir: 'up' | 'down' | 'hold'; wh
  * After a set, suggest the weight for the next one. Reps left in the tank (2+) or
  * blowing past the range → go up. Failing below the range → come down.
  */
-export function nextSetAdvice(last: SetLog, range: [number, number]): NextSetAdvice | null {
+export function nextSetAdvice(
+  last: SetLog,
+  range: [number, number],
+  snap: (w: number) => number = (w) => roundTo(w),
+  step = 5,
+): NextSetAdvice | null {
   if (last.weight <= 0 || last.stages?.length) return null;
   const [lo, hi] = range;
   const mid = Math.round((lo + hi) / 2);
-  const ideal = roundTo(capacity(last) / (1 + mid / 30));
-  const step = last.weight >= 100 ? 10 : 5;
+  const ideal = capacity(last) / (1 + mid / 30);
+  const jump = Math.max(step, last.weight >= 100 ? 10 : 5);
   if ((last.rir ?? 0) >= 2 || last.reps > hi) {
-    const w = Math.min(Math.max(ideal, last.weight + 5), last.weight + step * 2);
+    let w = snap(Math.min(Math.max(ideal, last.weight + step), last.weight + jump * 2));
+    if (w <= last.weight) w = snap(last.weight + step) > last.weight ? snap(last.weight + step) : last.weight + step;
     const why = last.reps > hi ? `${last.reps} reps is past ${hi}` : `${last.rir! >= 3 ? '3+' : last.rir} reps left last set`;
     return { weight: w, dir: 'up', why };
   }
   if (last.reps < lo && last.rir === 0) {
-    const w = Math.max(5, Math.min(ideal, last.weight - 5));
+    let w = snap(Math.max(step, Math.min(ideal, last.weight - step)));
+    if (w >= last.weight) w = Math.max(0, last.weight - step);
     return { weight: w, dir: 'down', why: `Failed at ${last.reps}, under ${lo}` };
   }
   return { weight: last.weight, dir: 'hold', why: '' };
@@ -76,16 +89,17 @@ export function beatTarget(
   setNum: number,
   range: [number, number],
   excludeSessionId?: number,
+  step = 5,
 ): { last: SetLog; when: number; weight: number; reps: number } | null {
   const [lo, hi] = range;
   const sessions = history.filter((s) => s.id !== excludeSessionId && !s.skipped).sort((a, b) => b.startedAt - a.startedAt);
   for (const s of sessions) {
-    const mine = s.sets.filter((x) => x.exerciseId === exerciseId && x.reps > 0);
+    const mine = s.sets.filter((x) => isExercise(x, exerciseId) && x.reps > 0);
     if (!mine.length) continue;
     const inRange = mine.filter((x) => x.reps >= lo - 2 && x.reps <= hi + 3);
     if (!inRange.length) continue;
     const last = inRange.find((x) => x.set === setNum) ?? inRange[inRange.length - 1];
-    if (last.weight > 0 && last.reps >= hi) return { last, when: s.startedAt, weight: last.weight + 5, reps: lo };
+    if (last.weight > 0 && last.reps >= hi) return { last, when: s.startedAt, weight: last.weight + step, reps: lo };
     return { last, when: s.startedAt, weight: last.weight, reps: last.reps + 1 };
   }
   return null;
@@ -154,14 +168,14 @@ export function sessionStats(s: Session) {
 /** Exercises where this session beat every previous session's best e1RM. */
 export function prsIn(session: Session, all: Session[]): { name: string; weight: number; reps: number }[] {
   const out: { name: string; weight: number; reps: number }[] = [];
-  const ids = [...new Set(session.sets.map((s) => s.exerciseId))];
+  const ids = [...new Set(session.sets.map((s) => slug(s.name)))];
   for (const id of ids) {
     const prior = all
       .filter((s) => s.id !== session.id && s.startedAt < session.startedAt)
-      .flatMap((s) => s.sets.filter((x) => x.exerciseId === id));
+      .flatMap((s) => s.sets.filter((x) => isExercise(x, id)));
     if (!prior.length) continue;
     const priorBest = Math.max(...prior.map((x) => e1rm(x.weight, x.reps)));
-    const mine = session.sets.filter((x) => x.exerciseId === id);
+    const mine = session.sets.filter((x) => isExercise(x, id));
     const best = mine.reduce((a, b) => (e1rm(b.weight, b.reps) > e1rm(a.weight, a.reps) ? b : a));
     if (e1rm(best.weight, best.reps) > priorBest + 0.01) out.push({ name: best.name, weight: best.weight, reps: best.reps });
   }

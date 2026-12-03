@@ -7,9 +7,11 @@ interface Props {
   step: number;
   min?: number;
   decimal?: boolean;
+  /** Custom +/- (e.g. jump to the next load your gym can make). */
+  next?: (value: number, dir: 1 | -1) => number;
 }
 
-export function Stepper({ label, value, onChange, step, min = 0, decimal }: Props) {
+export function Stepper({ label, value, onChange, step, min = 0, decimal, next }: Props) {
   const set = (n: number) => onChange(Math.max(min, Math.round(n * 10) / 10));
   return (
     <div className="stepper">
@@ -25,8 +27,8 @@ export function Stepper({ label, value, onChange, step, min = 0, decimal }: Prop
         }}
       />
       <div className="pm">
-        <button aria-label={`Decrease ${label}`} onClick={() => set(value - step)}><Icon name="minus" size={24} /></button>
-        <button aria-label={`Increase ${label}`} onClick={() => set(value + step)}><Icon name="plus" size={24} /></button>
+        <button aria-label={`Decrease ${label}`} onClick={() => set(next ? next(value, -1) : value - step)}><Icon name="minus" size={24} /></button>
+        <button aria-label={`Increase ${label}`} onClick={() => set(next ? next(value, 1) : value + step)}><Icon name="plus" size={24} /></button>
       </div>
     </div>
   );

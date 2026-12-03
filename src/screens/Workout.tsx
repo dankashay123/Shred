@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CARDIO_OPTIONS, DROPSET_HOW, type Exercise } from '../data/program';
+import { CARDIO_OPTIONS, DROPSET_HOW, slug, type Exercise } from '../data/program';
+import { swapOptions } from '../data/alternatives';
+import { DEFAULT_GEAR, equipOf, snapLoad, stepFor, stepLoad } from '../lib/gear';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
-import { beatTarget, beats, dropWeight, fmtRange, formatClock, nextSetAdvice, pickCardio, suggestWeight } from '../lib/logic';
+import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, pickCardio, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
 import { Ring } from '../components/Ring';
@@ -13,7 +15,7 @@ import { GuideSheet } from '../components/GuideSheet';
 import { EffortPicker, effortLabel } from '../components/Effort';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CARDIO_GUIDES } from '../data/guides';
-import { isBarbell, plateMath, warmups } from '../lib/plates';
+import { plateMath, warmups } from '../lib/plates';
 
 const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
 const EMPTY_EX: Exercise = { id: '-', name: 'No exercises', sets: 0, reps: [0, 0] };
@@ -66,10 +68,36 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   }, []);
 
   // ---------- inputs ----------
-  const suggestion = useMemo(() => suggestWeight(history, ex.id, ex.reps, id), [history, ex.id, ex.reps, id]);
-  const beat = useMemo(() => beatTarget(history, ex.id, setNum, ex.reps, id), [history, ex.id, setNum, ex.reps, id]);
-  const lastLogged = logged[logged.length - 1];
-  const advice = lastLogged ? nextSetAdvice(lastLogged, ex.reps) : null;
+  // What you're actually doing (a swap changes it) decides history, equipment and plate math.
+  const perfName = nameOf(ex);
+  const perfKey = slug(perfName) || ex.id;
+  const swapped = !!session.swaps[ex.id];
+  const gear = settings.gear ?? DEFAULT_GEAR;
+  const bar = settings.barWeight;
+  const equipFor = (name: string) => equipOf(slug(name), name);
+  const equip = equipFor(perfName);
+  const snap = (w: number) => snapLoad(w, equip, gear, bar);
+  const step = stepFor(equip, gear);
+  const nextLoad = (v: number, dir: 1 | -1) => stepLoad(v, dir, equip, gear, bar);
+
+  const suggestion = useMemo(() => {
+    const s = suggestWeight(history, perfKey, ex.reps, id);
+    return s ? { ...s, weight: snap(s.weight) } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history, perfKey, ex.reps, id, gear, bar]);
+  /** Starting weight for a swap you have no history on, scaled from the original lift. */
+  const swapInfo = useMemo(() => swapOptions(ex.id, ex.name), [ex.id, ex.name]);
+  const baseWeight = useMemo(() => suggestWeight(history, ex.id, ex.reps, id)?.weight ?? null, [history, ex.id, ex.reps, id]);
+  const estimateFor = (name: string): number | null => {
+    const opt = swapInfo?.options.find((o) => o.id === slug(name));
+    if (!opt || opt.ratio == null || !swapInfo?.ratio || !baseWeight) return null;
+    return snapLoad(baseWeight * (opt.ratio / swapInfo.ratio), equipFor(name), gear, bar);
+  };
+  const swapEstimate = swapped && !suggestion ? estimateFor(perfName) : null;
+  const beatRaw = useMemo(() => beatTarget(history, perfKey, setNum, ex.reps, id, step), [history, perfKey, setNum, ex.reps, id, step]);
+  const beat = beatRaw && beatRaw.weight !== beatRaw.last.weight ? { ...beatRaw, weight: Math.max(snap(beatRaw.weight), beatRaw.last.weight + step) } : beatRaw;
+  const lastLogged = [...logged].reverse().find((x) => isExercise(x, perfKey));
+  const advice = lastLogged && lastLogged === logged[logged.length - 1] ? nextSetAdvice(lastLogged, ex.reps, snap, step) : null;
   const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(midReps);
@@ -83,12 +111,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       prefill.current = null;
       return;
     }
-    const last = logged[logged.length - 1];
-    const adv = last ? nextSetAdvice(last, ex.reps) : null;
-    setWeight(adv?.weight ?? last?.weight ?? suggestion?.weight ?? 0);
+    const last = [...logged].reverse().find((x) => isExercise(x, perfKey));
+    const adv = last ? nextSetAdvice(last, ex.reps, snap, step) : null;
+    setWeight(adv?.weight ?? last?.weight ?? suggestion?.weight ?? swapEstimate ?? 0);
     setReps(midReps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ex.id, setNum]);
+  }, [ex.id, setNum, perfKey]);
 
   // ---------- timers ----------
   const pool = settings.favorites.length ? settings.favorites : CARDIO_OPTIONS;
@@ -198,12 +226,30 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const [noteDraft, setNoteDraft] = useState('');
   const openNote = () => { setNoteDraft(note ?? ''); setSheet('note'); };
   const [swapName, setSwapName] = useState('');
+  const [altOpen, setAltOpen] = useState<string | null>(null);
+  /** Make a swap permanent: every week of the plan (or your program), from now on. */
+  async function makePermanent(name: string) {
+    const where = plan === 'custom' ? 'your program' : 'every week of the plan';
+    if (!confirm(`Replace ${ex.name} with ${name} in ${where}? You can change it back in Program.`)) return;
+    const newId = await renameEverywhere(plan, ex.id, name);
+    const swaps = { ...session.swaps };
+    delete swaps[ex.id];
+    const est = estimateFor(name);
+    if (est && !logged.length) prefill.current = { weight: est, reps: midReps };
+    await update({ swaps, sets: session.sets.map((x) => (x.exerciseId === ex.id ? { ...x, exerciseId: newId, name } : x)) });
+    setSheet(null);
+  }
   const openEdit = (i: number) => setSheet({ edit: i });
 
-  const barbell = isBarbell(ex.id);
+  const barbell = equip === 'barbell';
+  const plates = [...gear.plates].sort((a, b) => b - a);
   const showWarmup = !exDone && logged.length === 0 && workout.focus === 'Multi-joint' && weight > 0
     && (session.cursor === 0 || ex.reps[1] <= 8);
-  const warm = showWarmup ? warmups(weight, ex.reps[1], barbell, settings.barWeight) : [];
+  const warm = showWarmup
+    ? warmups(weight, ex.reps[1], barbell, bar)
+      .map((w) => ({ ...w, weight: snap(w.weight) }))
+      .filter((w, i, a) => w.weight < weight && (i === 0 || w.weight > a[i - 1].weight))
+    : [];
 
   const elapsedSec = (now - session.startedAt) / 1000;
   // Reopened older workouts would show a meaningless clock, so hide it past 6 hours.
@@ -287,6 +333,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         onStage2={(r) => update({ drop: { ...session.drop!, stage: 3, stages: [{ weight: session.drop!.weight, reps: r }] } })}
         onFinish={finishDrop}
         onRestart={restartSet}
+        snap={snap}
+        next={nextLoad}
+        step={step}
       />
     );
   }
@@ -321,7 +370,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
             <div className="row" style={{ gap: 6 }}>
               <button className="chip" onClick={() => setSheet('guide')}><Icon name="info" size={14} /> How to</button>
-              <button className="chip" onClick={() => { setSwapName(session.swaps[ex.id] ?? ''); setSheet('swap'); }}>
+              <button className="chip" onClick={() => { const cur = session.swaps[ex.id]; setSwapName(cur && !swapInfo?.options.some((o) => o.name === cur) ? cur : ''); setAltOpen(null); setSheet('swap'); }}>
                 <Icon name="swap" size={14} /> Swap
               </button>
             </div>
@@ -361,6 +410,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
           <div className="hint">
             {logged.length > 0 ? null : suggestion ? (
               <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
+            ) : swapEstimate ? (
+              <>No history on this one yet. From your {ex.name}, try about <b>{swapEstimate} lb</b> for {fmtRange(ex.reps)}, then let the next-set advice adjust it.</>
             ) : (
               <>First time on this one. Pick a weight you can take close to failure in {fmtRange(ex.reps)} reps. Use 0 for bodyweight.</>
             )}
@@ -380,13 +431,13 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className="card" style={{ marginTop: 20 }}>All sets done here. Pick another exercise from the list.</div>
           ) : (
             <div className="steppers">
-              <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={5} decimal />
+              <Stepper label="Weight · lb" value={weight} onChange={setWeight} step={step} next={nextLoad} decimal />
               <Stepper label="Reps" value={reps} onChange={setReps} step={1} />
             </div>
           )}
           {!exDone && !dropHere && <EffortPicker value={rir} onChange={setRir} />}
 
-          {!exDone && barbell && weight > 0 && <Plates weight={weight} bar={settings.barWeight} />}
+          {!exDone && barbell && weight > 0 && <Plates weight={weight} bar={bar} plates={plates} />}
 
           {showWarmup && (
             <details className="card warmup">
@@ -398,7 +449,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 {warm.map((w, i) => (
                   <div className="wurow" key={i}>
                     <span>{w.weight} lb × {w.reps}</span>
-                    {barbell && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, settings.barWeight)}</span>}
+                    {barbell && <span className="muted" style={{ fontSize: 13 }}>{plateText(w.weight, bar, plates)}</span>}
                   </div>
                 ))}
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Not logged. Short rests and no cardio between warm-up sets.</div>
@@ -410,7 +461,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className="logged">
               {logged.map((s) => {
                 const i = session.sets.indexOf(s);
-                const prev = beatTarget(history, ex.id, s.set, ex.reps, id)?.last;
+                const prev = beatTarget(history, slug(s.name), s.set, ex.reps, id)?.last;
                 const won = prev && beats(s, prev);
                 return (
                   <button key={i} onClick={() => openEdit(i)}>
@@ -494,32 +545,56 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       <GuideSheet exId={sheet === 'guide' ? ex.id : null} name={ex.name} onClose={() => setSheet(null)} />
 
       {/* swap */}
-      <Sheet open={sheet === 'swap'} onClose={() => setSheet(null)} title="Swap exercise">
-        <p className="muted" style={{ fontSize: 14, marginTop: -6 }}>
-          Station taken? Log a substitute. History stays under <b style={{ color: 'var(--text)' }}>{ex.name}</b>.
+      <Sheet open={sheet === 'swap'} onClose={() => setSheet(null)} title={`Swap · ${ex.name}`}>
+        <p className="muted" style={{ fontSize: 13.5, marginTop: -6 }}>
+          Station taken? Pick a substitute that hits the same muscles. Weights carry over from your history, or are estimated from your {ex.name}.
         </p>
+        {swapInfo && swapInfo.options.length > 0 && (
+          <div className="altlist">
+            {swapInfo.options.map((o) => {
+              const own = suggestWeight(history, o.id, ex.reps, id);
+              const ownW = own ? snapLoad(own.weight, equipFor(o.name), gear, bar) : null;
+              const est = ownW ?? estimateFor(o.name);
+              const isCur = session.swaps[ex.id] === o.name;
+              const open = altOpen === o.id;
+              return (
+                <div key={o.id} className={`alt ${isCur ? 'cur' : ''} ${open ? 'open' : ''}`}>
+                  <button className="althead" onClick={() => setAltOpen(open ? null : o.id)}>
+                    <span className="nm">{o.name}<span className="faint">{o.muscles}</span></span>
+                    <span className="w num">{est ? `${ownW ? '' : '≈'}${est} lb` : o.ratio == null ? 'BW' : ''}</span>
+                  </button>
+                  {open && (
+                    <div className="altbody">
+                      {o.cues.length > 0 && <ol className="guide-cues">{o.cues.map((c) => <li key={c}>{c}</li>)}</ol>}
+                      <div className="faint" style={{ fontSize: 12.5, margin: '8px 0 10px' }}>
+                        {ownW ? `From your own ${o.name} history.` : est ? `Estimate from your ${ex.name}. Adjust after the first set.` : 'Bodyweight or no estimate. Pick a weight you can take close to failure.'}
+                      </div>
+                      <div className="row" style={{ gap: 8 }}>
+                        <button className="btn sm" onClick={() => {
+                          void update({ swaps: { ...session.swaps, [ex.id]: o.name } });
+                          if (est) prefill.current = { weight: est, reps: midReps };
+                          setSheet(null);
+                        }}>{isCur ? 'Using today' : 'Use today'}</button>
+                        <button className="btn sm ghost" onClick={() => void makePermanent(o.name)}>From now on</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="eyebrow" style={{ margin: '18px 0 8px' }}>Something else</div>
         <input className="textin" placeholder="e.g. Machine Chest Press" value={swapName} onChange={(e) => setSwapName(e.target.value)} />
-        <div className="stack" style={{ marginTop: 14 }}>
-          <button className="btn sm" onClick={() => {
+        <div className="stack" style={{ marginTop: 12 }}>
+          <button className="btn sm" disabled={!swapName.trim()} onClick={() => {
             const swaps = { ...session.swaps };
             if (swapName.trim()) swaps[ex.id] = swapName.trim(); else delete swaps[ex.id];
             void update({ swaps });
             setSheet(null);
-          }}>Save</button>
+          }}>Use today</button>
           {swapName.trim() && slugOk(swapName) && (
-            <button className="btn sm ghost" onClick={async () => {
-              const name = swapName.trim();
-              const where = plan === 'custom' ? 'your program' : 'every week of the plan';
-              if (!confirm(`Replace ${ex.name} with ${name} in ${where}? You can change it back in Program.`)) return;
-              const newId = await renameEverywhere(plan, ex.id, name);
-              const swaps = { ...session.swaps };
-              delete swaps[ex.id];
-              await update({
-                swaps,
-                sets: session.sets.map((x) => (x.exerciseId === ex.id ? { ...x, exerciseId: newId, name } : x)),
-              });
-              setSheet(null);
-            }}>Use it from now on</button>
+            <button className="btn sm ghost" onClick={() => void makePermanent(swapName.trim())}>Use it from now on</button>
           )}
           {session.swaps[ex.id] && (
             <button className="btn sm ghost" onClick={() => {
@@ -556,15 +631,20 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   );
 }
 
-function DropStage({ name, drop, onStage2, onFinish, onRestart }: {
+function DropStage({ name, drop, onStage2, onFinish, onRestart, snap, next, step }: {
   name: string;
+  snap: (w: number) => number;
+  next: (v: number, dir: 1 | -1) => number;
+  step: number;
   drop: NonNullable<Session['drop']>;
   onStage2: (reps: number) => void;
   onFinish: (stages: Stage[]) => void;
   onRestart: () => void;
 }) {
   const stage3 = drop.stage === 3;
-  const [w, setW] = useState(stage3 ? dropWeight(drop.weight) : drop.weight);
+  // Drop 20-30%, snapped to a load you can set up (and always actually lighter).
+  const dropTo = (pct: number) => Math.min(snap(drop.weight * (1 - pct)), Math.max(0, drop.weight - step));
+  const [w, setW] = useState(stage3 ? dropTo(0.25) : drop.weight);
   const [r, setR] = useState(Math.max(1, Math.round(drop.reps / 2)));
   return (
     <div className="takeover dropin">
@@ -577,14 +657,14 @@ function DropStage({ name, drop, onStage2, onFinish, onRestart }: {
         {stage3 && drop.weight === 0 ? (
           <>Bodyweight move. Make it easier (partials, assistance, or bent knees) and go to failure.</>
         ) : stage3 ? (
-          <>Drop the weight 20–30%. <b>{dropWeight(drop.weight, 0.3)}–{dropWeight(drop.weight, 0.2)} lb</b> from {drop.weight}. Go to failure.</>
+          <>Drop the weight 20–30%. <b>{dropTo(0.3)}–{dropTo(0.2)} lb</b> from {drop.weight}. Go to failure.</>
         ) : (
           <>Same weight, <b>{drop.weight > 0 ? `${drop.weight} lb` : 'bodyweight'}</b>. Rep out to failure again.</>
         )}
       </div>
       <div style={{ flex: 1 }} />
       <div className="steppers">
-        {stage3 ? <Stepper label="Weight · lb" value={w} onChange={setW} step={5} decimal /> : (
+        {stage3 ? <Stepper label="Weight · lb" value={w} onChange={setW} step={step} next={next} decimal /> : (
           <div className="stepper" style={{ display: 'grid', placeItems: 'center' }}>
             <div className="lbl">Stage 1</div>
             <div className="display" style={{ fontSize: 24, fontWeight: 300, marginTop: 10 }}>{drop.weight || 'BW'} × {drop.reps}</div>
@@ -607,13 +687,13 @@ function DropStage({ name, drop, onStage2, onFinish, onRestart }: {
   );
 }
 
-const plateText = (w: number, bar: number) => {
-  const m = plateMath(w, bar);
+const plateText = (w: number, bar: number, plates: number[]) => {
+  const m = plateMath(w, bar, plates);
   return m.perSide.length ? `${m.perSide.join(' + ')} / side` : 'empty bar';
 };
 
-function Plates({ weight, bar }: { weight: number; bar: number }) {
-  const m = plateMath(weight, bar);
+function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
+  const m = plateMath(weight, bar, plates);
   return (
     <div className="platebar">
       <span>{bar} lb bar{m.perSide.length ? ' + each side:' : ''}</span>

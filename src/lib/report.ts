@@ -1,7 +1,8 @@
 // End-of-round report card: what changed over a 6-week run (or a stretch of your own program).
 import { TOTAL_WORKOUTS } from '../data/program';
 import { roundOf, type BodyEntry, type Photo, type Session, type SetLog } from './db';
-import { capacity, sessionStats } from './logic';
+import { capacity, isExercise, sessionStats } from './logic';
+import { slug } from '../data/program';
 import { streaks, weightTrend } from './stats';
 
 const DAY = 864e5;
@@ -73,10 +74,10 @@ export function buildReport(round: number, sessions: Session[], body: BodyEntry[
     : null;
 
   // Strength: best set in the first vs the last session that has a usable set.
-  const ids = [...new Set(real.flatMap((s) => s.sets.map((x) => x.exerciseId)))];
+  const ids = [...new Set(real.flatMap((s) => s.sets.map((x) => slug(x.name))))];
   const gains: Gain[] = [];
   for (const id of ids) {
-    const per = real.map((s) => bestOf(s.sets.filter((x) => x.exerciseId === id))).filter((x): x is SetLog => !!x);
+    const per = real.map((s) => bestOf(s.sets.filter((x) => isExercise(x, id)))).filter((x): x is SetLog => !!x);
     if (per.length < 2) continue;
     const from = per[0];
     const to = per[per.length - 1];
