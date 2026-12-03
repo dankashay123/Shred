@@ -1,8 +1,11 @@
-import { db, saveSettings, type BodyEntry, type KV, type Session } from './db';
+import { db, saveSettings, type BodyEntry, type KV, type Photo, type Session } from './db';
+
+/** kv rows that stay on this phone only (the cloud token) and never go into a backup. */
+export const LOCAL_ONLY = new Set(['cloud']);
 
 interface BackupPhoto { id?: number; at: number; label: string; dataUrl: string }
 
-interface BackupFile {
+export interface BackupFile {
   app: 'shred';
   version: 1 | 2;
   exportedAt: string;
@@ -10,9 +13,10 @@ interface BackupFile {
   kv: KV[];
   body?: BodyEntry[]; // v2
   photos?: BackupPhoto[]; // v2
+  photoFiles?: { id?: number; at: number; label: string; file: string }[]; // cloud: photos stored as separate files
 }
 
-const blobToDataUrl = (b: Blob) =>
+export const blobToDataUrl = (b: Blob) =>
   new Promise<string>((res, rej) => {
     const r = new FileReader();
     r.onload = () => res(r.result as string);
@@ -22,14 +26,14 @@ const blobToDataUrl = (b: Blob) =>
 
 const dataUrlToBlob = async (u: string) => (await fetch(u)).blob();
 
-export async function buildBackup(): Promise<BackupFile> {
-  const photos = await db.photos.toArray();
+export async function buildBackup(withPhotos = true): Promise<BackupFile> {
+  const photos = withPhotos ? await db.photos.toArray() : [];
   return {
     app: 'shred',
     version: 2,
     exportedAt: new Date().toISOString(),
     sessions: await db.sessions.toArray(),
-    kv: await db.kv.toArray(),
+    kv: (await db.kv.toArray()).filter((r) => !LOCAL_ONLY.has(r.key)),
     body: await db.body.toArray(),
     photos: await Promise.all(photos.map(async (p) => ({ id: p.id, at: p.at, label: p.label, dataUrl: await blobToDataUrl(p.blob) }))),
   };
@@ -67,14 +71,18 @@ export function parseBackup(text: string): BackupFile {
   return data as BackupFile;
 }
 
-export async function restoreBackup(data: BackupFile) {
-  const photos = await Promise.all(
-    (data.photos ?? []).map(async (p) => ({ id: p.id, at: p.at, label: p.label, blob: await dataUrlToBlob(p.dataUrl) })),
-  );
+export async function restoreBackup(data: BackupFile, extraPhotos: Photo[] = []) {
+  const photos = [
+    ...(await Promise.all(
+      (data.photos ?? []).map(async (p) => ({ id: p.id, at: p.at, label: p.label, blob: await dataUrlToBlob(p.dataUrl) })),
+    )),
+    ...extraPhotos,
+  ];
   await db.transaction('rw', [db.sessions, db.kv, db.body, db.photos], async () => {
+    const keep = (await db.kv.toArray()).filter((r) => LOCAL_ONLY.has(r.key));
     await Promise.all([db.sessions.clear(), db.kv.clear(), db.body.clear(), db.photos.clear()]);
     await db.sessions.bulkPut(data.sessions);
-    await db.kv.bulkPut(data.kv);
+    await db.kv.bulkPut([...data.kv.filter((r) => !LOCAL_ONLY.has(r.key)), ...keep]);
     await db.body.bulkPut(data.body ?? []);
     await db.photos.bulkPut(photos);
   });

@@ -1,5 +1,9 @@
-import { PROGRAM, TOTAL_WORKOUTS, getWorkout } from '../data/program';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { PROGRAM } from '../data/program';
 import { db, roundOf, saveSettings, type Session, type Settings } from '../lib/db';
+import { labelFor, planOf, planState, weekOf, workoutFor } from '../lib/plan';
+import { getCloud } from '../lib/cloud';
+import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
@@ -11,33 +15,36 @@ interface Props {
   persisted: boolean | null;
   onStart: (week: number, workout: number) => void;
   onResume: () => void;
+  onGo: (tab: Tab) => void;
 }
 
 const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-const repLabel = (week: number, idx: number) => {
-  const ranges = getWorkout(week, idx).exercises.map((e) => e.reps);
-  return `${fmtRange(ranges[0])} reps`;
-};
-
-export function Home({ sessions, active, settings, persisted, onStart, onResume }: Props) {
+export function Home({ sessions, active, settings, persisted, onStart, onResume, onGo }: Props) {
   const round = settings.round;
-  const pos = position(sessions, round);
-  const week = PROGRAM[pos.week - 1];
-  const next = getWorkout(pos.week, pos.workout);
-  const totalSets = next.exercises.reduce((t, e) => t + e.sets, 0);
-  const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round);
+  const pos = position(sessions, round, settings.track);
+  const isCustom = pos.plan === 'custom';
+  const custom = planState().custom;
+  const week = weekOf(pos.week, pos.plan);
+  const next = week.workouts[pos.workout - 1];
+  const totalSets = next ? next.exercises.reduce((t, e) => t + e.sets, 0) : 0;
+  const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === pos.plan);
   const anyFinished = sessions.some((s) => s.finishedAt);
-  const backupDue = anyFinished && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 7 * 864e5);
+  const cloud = useLiveQuery(() => getCloud(), []);
+  const lastSafe = Math.max(settings.lastBackupAt ?? 0, cloud?.lastAt ?? 0);
+  const backupDue = anyFinished && (!lastSafe || Date.now() - lastSafe > 7 * 864e5);
   const lastDone = (w: number, i: number) =>
     finished.filter((s) => s.week === w && s.workout === i).sort((a, b) => b.finishedAt! - a.finishedAt!)[0];
+  const newRound = (track: 'shred' | 'custom', what: string) => {
+    if (confirm(`Start round ${round + 1}: ${what}? Your history is kept.`)) void saveSettings({ round: round + 1, track });
+  };
 
   return (
     <div className="screen">
       <div className="topline">
         <div className="wordmark">SHR<span>E</span>D</div>
-        <div className="chip">{week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
+        <div className="chip">{isCustom ? (week.dropset ? 'Own program · Dropsets' : 'Own program') : week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
       </div>
 
       {!isStandalone() && (
@@ -63,12 +70,21 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
         <div className="hero">
           <div className="stripes" />
           <div className="eyebrow" style={{ color: 'var(--accent)' }}>In progress</div>
-          <div className="title">{getWorkout(active.week, active.workout).title}</div>
+          <div className="title">{workoutFor(active).title}</div>
           <div className="meta">
-            <span className="chip">Week {active.week} · Workout {active.workout}</span>
+            <span className="chip">{labelFor(active)}</span>
             <span className="chip">{active.sets.length} sets logged</span>
           </div>
           <button className="btn big" onClick={onResume}><Icon name="play" /> Resume</button>
+        </div>
+      ) : pos.finished && isCustom ? (
+        <div className="hero">
+          <div className="stripes" />
+          <div className="eyebrow" style={{ color: 'var(--accent)' }}>Your program</div>
+          <div className="title">Nothing<br />in it yet.</div>
+          <p className="muted" style={{ margin: '0 0 22px' }}>Add workouts to your program, or go back to the 6-week plan.</p>
+          <button className="btn big" onClick={() => onGo('program')}>Build my program</button>
+          <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('shred', 'the 6-week plan from week 1')}>Back to the 6 weeks</button>
         </div>
       ) : pos.finished ? (
         <div className="hero">
@@ -76,19 +92,24 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
           <div className="eyebrow" style={{ color: 'var(--accent)' }}>Round {round} complete</div>
           <div className="title">36 for 36.<br />Shredded.</div>
           <p className="muted" style={{ margin: '0 0 22px' }}>
-            Every workout of the 6 weeks is done. Run it back from week 1. Your history stays, and weight suggestions start from where you finished.
+            Every workout of the 6 weeks is done. Run it back from week 1, or switch to your own program. Your history stays, and weight suggestions start from where you finished.
           </p>
-          <button className="btn big" onClick={() => {
-            if (confirm(`Start round ${round + 1} from week 1?`)) void saveSettings({ round: round + 1 });
-          }}>Start round {round + 1}</button>
+          <button className="btn big" onClick={() => newRound('shred', 'the 6 weeks from week 1')}>Run the 6 weeks again</button>
+          {custom?.workouts.length ? (
+            <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('custom', custom.name || 'your program')}>
+              Start {custom.name || 'my program'}
+            </button>
+          ) : (
+            <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => onGo('program')}>Build my own program</button>
+          )}
         </div>
       ) : (
         <div className="hero">
           <div className="stripes" />
-          <div className="eyebrow">Up next · {round > 1 ? `Round ${round} · ` : ''}Week {pos.week} · Workout {pos.workout}</div>
+          <div className="eyebrow">Up next · {isCustom ? '' : round > 1 ? `Round ${round} · ` : ''}{labelFor({ week: pos.week, workout: pos.workout, plan: isCustom ? 'custom' : undefined })}</div>
           <div className="title">{next.title}</div>
           <div className="meta">
-            <span className="chip accent">{repLabel(pos.week, pos.workout)}</span>
+            {next.exercises[0] && <span className="chip accent">{fmtRange(next.exercises[0].reps)} reps</span>}
             <span className="chip">{next.focus}</span>
             <span className="chip">{next.exercises.length} exercises · {totalSets} sets</span>
             {week.dropset && <span className="chip drop">Dropsets</span>}
@@ -96,11 +117,12 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
           <button className="btn big" onClick={() => onStart(pos.week, pos.workout)}>Start workout</button>
           <button className="muted" style={{ display: 'block', margin: '14px auto 0', fontSize: 14, fontWeight: 500 }}
             onClick={() => {
-              if (!confirm(`Skip Week ${pos.week} · Workout ${pos.workout}? It will be marked done with no sets logged.`)) return;
+              if (!confirm(`Skip ${labelFor({ week: pos.week, workout: pos.workout, plan: isCustom ? 'custom' : undefined })}? It will be marked done with no sets logged.`)) return;
               const t = Date.now();
               void db.sessions.add({
                 week: pos.week, workout: pos.workout, startedAt: t, finishedAt: t, sets: [], swaps: {}, cursor: 0,
                 timer: null, drop: null, cardioSeconds: 0, cardioDone: [], round, skipped: true,
+                ...(isCustom ? { plan: 'custom' as const } : {}),
               });
             }}>
             Skip this workout
@@ -109,8 +131,8 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
       )}
 
       <div className="h2 spread">
-        <span>Week {pos.week}</span>
-        <span className="muted" style={{ fontSize: 15 }}>{pos.doneCount}/{TOTAL_WORKOUTS}</span>
+        <span>{isCustom ? 'Cycle' : 'Week'} {pos.week}</span>
+        <span className="muted" style={{ fontSize: 15 }}>{isCustom ? `${pos.doneCount} done` : `${pos.doneCount}/${pos.total}`}</span>
       </div>
       <div className="weekgrid">
         {week.workouts.map((w) => {
@@ -121,7 +143,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
             <button key={w.index} className={`wtile ${done ? 'done' : ''} ${isNext ? 'next' : ''}`}
               disabled={!!active}
               onClick={() => {
-                if (done && !confirm(`Workout ${w.index} is done this week. Do it again?`)) return;
+                if (done && !confirm(`${isCustom ? 'Day' : 'Workout'} ${w.index} is done this ${isCustom ? 'cycle' : 'week'}. Do it again?`)) return;
                 onStart(pos.week, w.index);
               }}>
               <div className="spread">
@@ -131,13 +153,14 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
               <div className="t">
                 {w.title.replace(/ · /g, ', ')}
                 <br />
-                <span className="faint">{d?.skipped ? 'Skipped' : d ? new Date(d.finishedAt!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : fmtRange(w.exercises[0].reps)}</span>
+                <span className="faint">{d?.skipped ? 'Skipped' : d ? new Date(d.finishedAt!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : w.exercises[0] ? fmtRange(w.exercises[0].reps) : ''}</span>
               </div>
             </button>
           );
         })}
       </div>
 
+      {!isCustom && <>
       <div className="h2">6-week run</div>
       <div className="weeks6">
         {PROGRAM.map((wk) => {
@@ -148,6 +171,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume 
       <div className="spread faint" style={{ fontSize: 12, marginTop: 8 }}>
         <span>Wk 1</span><span>Phase 2 starts wk 4</span><span>Wk 6</span>
       </div>
+      </>}
 
       <div className="card" style={{ marginTop: 24 }}>
         <div className="row" style={{ marginBottom: 6 }}>

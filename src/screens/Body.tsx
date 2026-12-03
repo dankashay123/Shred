@@ -87,8 +87,8 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
   const last = trend[trend.length - 1];
   const first = trend[0];
   const weekAgo = [...trend].reverse().find((p) => last && p.at <= last.at - 6.5 * 864e5);
-  const pos = position(sessions, settings.round);
-  const suggestedLabel = `Week ${Math.min(6, Math.floor(pos.doneCount / 6))}`;
+  const pos = position(sessions, settings.round, settings.track);
+  const suggestedLabel = pos.plan === 'custom' ? `Cycle ${pos.week}` : `Week ${Math.min(6, Math.floor(pos.doneCount / 6))}`;
   const measured = entries.filter((e) => MEASURES.some((m) => e[m.key] != null));
 
   async function saveWeight() {

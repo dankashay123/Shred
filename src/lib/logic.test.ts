@@ -149,3 +149,77 @@ describe('stats', () => {
     expect(streaks(s, t0 + 13 * D).current).toBe(0);
   });
 });
+
+import { beatTarget, beats, capacity, nextSetAdvice } from './logic';
+import { EMPTY_PLAN, setPlanState, withRenamesEverywhere, withSlotEdit, workoutFor, workoutOf } from './plan';
+
+const set = (o: Partial<import('./db').SetLog>) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: 185, reps: 8, at: 1, ...o });
+
+describe('effort-aware suggestions', () => {
+  it('counts reps left in the tank', () => {
+    expect(capacity(set({ reps: 8, rir: 2 }))).toBeCloseTo(e1rm(185, 10));
+    expect(capacity(set({ reps: 8 }))).toBeCloseTo(e1rm(185, 8));
+  });
+  it('suggests more weight with 2+ reps left, less after early failure, same otherwise', () => {
+    expect(nextSetAdvice(set({ reps: 8, rir: 3 }), [6, 8])).toMatchObject({ dir: 'up' });
+    expect(nextSetAdvice(set({ reps: 8, rir: 3 }), [6, 8])!.weight).toBeGreaterThan(185);
+    expect(nextSetAdvice(set({ reps: 4, rir: 0 }), [6, 8])).toMatchObject({ dir: 'down' });
+    expect(nextSetAdvice(set({ reps: 4, rir: 0 }), [6, 8])!.weight).toBeLessThan(185);
+    expect(nextSetAdvice(set({ reps: 7, rir: 1 }), [6, 8])).toMatchObject({ dir: 'hold', weight: 185 });
+    expect(nextSetAdvice(set({ weight: 0, reps: 20 }), [6, 8])).toBeNull();
+  });
+  it('rir-aware next-session suggestion is heavier than the failure-only estimate', () => {
+    const easy = [mk({ sets: [set({ reps: 10, rir: 3 })] })];
+    const hard = [mk({ sets: [set({ reps: 10, rir: 0 })] })];
+    expect(suggestWeight(easy, 'bench-press', [6, 8])!.weight).toBeGreaterThan(suggestWeight(hard, 'bench-press', [6, 8])!.weight);
+  });
+  it('beat-last-time finds the same set in a similar rep range and targets one more rep', () => {
+    const hist = [
+      mk({ id: 3, startedAt: 30, sets: [set({ set: 1, reps: 3, weight: 225 })] }), // different range, ignored
+      mk({ id: 2, startedAt: 20, sets: [set({ set: 1, reps: 7 }), set({ set: 2, reps: 6, weight: 180 })] }),
+    ];
+    const t = beatTarget(hist, 'bench-press', 2, [6, 8]);
+    expect(t).toMatchObject({ weight: 180, reps: 7 });
+    expect(t!.last.set).toBe(2);
+    // At the top of the range, the target is more weight instead.
+    expect(beatTarget([mk({ sets: [set({ reps: 8 })] })], 'bench-press', 1, [6, 8])).toMatchObject({ weight: 190, reps: 6 });
+    expect(beats({ weight: 180, reps: 7 }, { weight: 180, reps: 6 })).toBe(true);
+    expect(beats({ weight: 180, reps: 6 }, { weight: 180, reps: 6 })).toBe(false);
+  });
+});
+
+describe('program editor', () => {
+  it('slot edits change one workout; renames can apply to every week', () => {
+    const base = workoutOf(1, 1).exercises;
+    let s = withSlotEdit(EMPTY_PLAN, 1, 1, base.map((e) => (e.id === 'dips' ? { ...e, sets: 2 } : e)));
+    setPlanState(s);
+    expect(workoutOf(1, 1).exercises.find((e) => e.id === 'dips')!.sets).toBe(2);
+    expect(workoutOf(2, 1).exercises.find((e) => e.id === 'dips')!.sets).toBe(4);
+    s = withRenamesEverywhere(s, { dips: 'Machine Dip' });
+    setPlanState(s);
+    for (const w of [1, 2, 3]) {
+      const names = workoutOf(w, 1).exercises.map((e) => e.name);
+      expect(names).toContain('Machine Dip');
+      expect(names).not.toContain('Dips');
+    }
+    // Sets edit kept after the rename.
+    expect(workoutOf(1, 1).exercises.find((e) => e.id === 'machine-dip')!.sets).toBe(2);
+    // An unchanged list clears the edit.
+    expect(withSlotEdit(EMPTY_PLAN, 1, 1, base).slots).toEqual({});
+    setPlanState(EMPTY_PLAN);
+    expect(workoutOf(1, 1).exercises.map((e) => e.name)).toContain('Dips');
+  });
+  it('a custom program cycles endlessly and keeps its own position', () => {
+    setPlanState({ slots: {}, custom: { name: 'Mine', dropset: true, workouts: [
+      { title: 'Push', exercises: [{ id: 'bench-press', name: 'Bench Press', sets: 3, reps: [8, 10] }] },
+      { title: 'Pull', exercises: [{ id: 'deadlift', name: 'Deadlift', sets: 3, reps: [5, 6] }] },
+    ] } });
+    expect(position([], 2, 'custom')).toMatchObject({ plan: 'custom', week: 1, workout: 1, total: 2, finished: false });
+    const done = [mk({ id: 5, round: 2, plan: 'custom', week: 1, workout: 1 }), mk({ id: 6, round: 2, plan: 'custom', week: 1, workout: 2 })];
+    expect(position(done, 2, 'custom')).toMatchObject({ week: 2, workout: 1 });
+    // Custom sessions don't count toward the 6-week plan and vice versa.
+    expect(position(done, 2, 'shred')).toMatchObject({ week: 1, workout: 1, doneCount: 0 });
+    expect(workoutFor({ week: 3, workout: 2, plan: 'custom' }).title).toBe('Pull');
+    setPlanState(EMPTY_PLAN);
+  });
+});

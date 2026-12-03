@@ -22,8 +22,9 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
 
   if (!log) return null;
 
-  const pos = position(sessions, settings.round);
-  const phase = nutriPhase(pos.week);
+  const pos = position(sessions, settings.round, settings.track);
+  // Your own program after the 6 weeks follows the Phase III numbers.
+  const phase = nutriPhase(pos.plan === 'custom' ? 6 : pos.week);
   // No fixed rest day: assume training unless you mark today as a rest day.
   const day: DayType = log.type ?? 'workout';
   const saveLog = (patch: Partial<DayLog>) => db.kv.put({ key: `day:${date}`, value: { ...log, ...patch } });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { PROGRAM, getWorkout } from '../data/program';
+import { PROGRAM } from '../data/program';
+import { shortLabelFor, workoutFor } from '../lib/plan';
 import { roundOf, type Session } from '../lib/db';
 import { key, position } from '../lib/logic';
 import { averages, dayStart, streaks } from '../lib/stats';
@@ -7,14 +8,14 @@ import { Icon } from '../components/Icon';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function Calendar({ sessions, round }: { sessions: Session[]; round: number }) {
+export function Calendar({ sessions, round, track }: { sessions: Session[]; round: number; track: 'shred' | 'custom' }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [picked, setPicked] = useState<number | null>(null);
   const done = sessions.filter((s) => s.finishedAt);
   const st = streaks(done);
   const av = averages(done);
-  const pos = position(sessions, round);
-  const skippedSet = new Set(done.filter((s) => s.skipped && roundOf(s) === round).map((s) => key(s.week, s.workout)));
+  const pos = position(sessions, round, 'shred');
+  const skippedSet = new Set(done.filter((s) => s.skipped && roundOf(s) === round && s.plan !== 'custom').map((s) => key(s.week, s.workout)));
 
   const byDay = new Map<number, Session[]>();
   for (const s of done) {
@@ -73,7 +74,7 @@ export function Calendar({ sessions, round }: { sessions: Session[]; round: numb
             {pickedSessions.map((s) => (
               <div key={s.id} className="exrow" style={{ cursor: 'default' }}>
                 <span className="nm" style={{ fontSize: 14 }}>
-                  W{s.week} · {getWorkout(s.week, s.workout).title}
+                  {shortLabelFor(s)} · {workoutFor(s).title}
                   <div className="faint" style={{ fontSize: 12.5 }}>
                     {s.skipped ? 'Skipped' : `${Math.round((s.finishedAt! - s.startedAt) / 60000)} min · ${s.sets.length} sets · ${Math.round(s.cardioSeconds / 60)} min cardio`}
                   </div>
@@ -84,6 +85,7 @@ export function Calendar({ sessions, round }: { sessions: Session[]; round: numb
         )}
       </div>
 
+      {track === 'shred' && <>
       <div className="h2">{round > 1 ? `Round ${round}` : 'The 6 weeks'}</div>
       <div className="card">
         {PROGRAM.map((wk) => (
@@ -102,6 +104,7 @@ export function Calendar({ sessions, round }: { sessions: Session[]; round: numb
           <span><i className="legend next" /> NEXT</span>
         </div>
       </div>
+      </>}
     </div>
   );
 }
