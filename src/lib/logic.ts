@@ -25,7 +25,8 @@ export function suggestWeight(
   exerciseId: string,
   range: [number, number],
   excludeSessionId?: number,
-): { weight: number; basis: SetLog } | null {
+  step = 5,
+): { weight: number; basis: SetLog; bumped?: boolean } | null {
   const sessions = history
     .filter((s) => s.id !== excludeSessionId)
     .sort((a, b) => b.startedAt - a.startedAt);
@@ -39,7 +40,9 @@ export function suggestWeight(
   const best = sets.reduce((a, b) => (capacity(b) > capacity(a) ? b : a));
   const target = Math.round((range[0] + range[1]) / 2);
   const weight = Math.max(5, roundTo(capacity(best) / (1 + target / 30)));
-  return { weight, basis: best };
+  // Two or more sets with 3+ reps left last time: it was too light, so go up a full step on top.
+  const easy = sets.filter((x) => (x.rir ?? 0) >= 3).length >= 2;
+  return easy ? { weight: Math.max(weight, best.weight) + step, basis: best, bumped: true } : { weight, basis: best };
 }
 
 /**

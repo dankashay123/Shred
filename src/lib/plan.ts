@@ -42,6 +42,10 @@ export const makeExercise = (name: string, sets: number, reps: [number, number])
   reps,
 });
 
+/** Ab moves are left out of the 6-week plan: they live in Abs Extra Credit instead. */
+export const isAbMove = (name: string) => /crunch|leg raise|knee raise|woodchop|plank|sit-?up|ab wheel|rollout|oblique|v-?up/i.test(name);
+const noAbs = (l: Exercise[]) => l.filter((e) => !isAbMove(e.name));
+
 /** A 6-week-plan week with your edits applied. */
 export function shredWeek(week: number): Week {
   const hit = weekCache.get(week);
@@ -51,7 +55,7 @@ export function shredWeek(week: number): Week {
     ...base,
     workouts: base.workouts.map((w) => {
       const over = state.slots[slotKey(base.week, w.index)];
-      return over ? { ...w, exercises: over } : w;
+      return { ...w, exercises: noAbs(over ?? w.exercises) };
     }),
   };
   weekCache.set(week, out);
@@ -84,7 +88,7 @@ export const labelFor = (s: Pick<Session, 'week' | 'workout' | 'plan'>) =>
 export const shortLabelFor = (s: Pick<Session, 'week' | 'workout' | 'plan'>) =>
   planOf(s) === 'custom' ? `C${s.week}` : `W${s.week}`;
 
-const baseList = (week: number, workout: number) => PROGRAM[week - 1].workouts[workout - 1].exercises;
+const baseList = (week: number, workout: number) => noAbs(PROGRAM[week - 1].workouts[workout - 1].exercises);
 const slotList = (s: PlanState, week: number, workout: number) => s.slots[slotKey(week, workout)] ?? baseList(week, workout);
 const renamed = (e: Exercise, renames: Record<string, string>) =>
   renames[e.id] ? { ...e, id: slug(renames[e.id]) || e.id, name: renames[e.id].trim() } : e;

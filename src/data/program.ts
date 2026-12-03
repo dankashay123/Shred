@@ -35,10 +35,10 @@ const ex = ([name, sets, reps, note]: Row): Exercise => {
 };
 
 const TITLES = [
-  'Chest · Triceps · Abs',
+  'Chest · Triceps',
   'Shoulders · Legs · Calves',
   'Back · Traps · Biceps',
-  'Chest · Triceps · Abs',
+  'Chest · Triceps',
   'Shoulders · Legs · Calves',
   'Back · Traps · Biceps',
 ];

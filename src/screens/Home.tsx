@@ -5,6 +5,7 @@ import { labelFor, planOf, planState, weekOf, workoutFor } from '../lib/plan';
 import { getCloud } from '../lib/cloud';
 import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
+import { comeback } from '../lib/pace';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
@@ -41,6 +42,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const week = weekOf(pos.week, pos.plan);
   const next = week.workouts[pos.workout - 1];
   const totalSets = next ? next.exercises.reduce((t, e) => t + e.sets, 0) : 0;
+  const cb = !pos.finished && next ? comeback(sessions, week.workouts.filter((w) => !pos.doneSet.has(key(pos.week, w.index))), next) : null;
   const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === pos.plan);
   const anyFinished = sessions.some((s) => s.finishedAt);
   const cloud = useLiveQuery(() => getCloud(), []);
@@ -167,6 +169,20 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
             }}>
             Skip this workout
           </button>
+        </div>
+      )}
+
+      {cb && !active && (
+        <div className="card comeback" style={{ marginTop: 14 }}>
+          <div className="eyebrow">Welcome back · {cb.daysOff} days off</div>
+          {cb.pick.index !== cb.planned.index ? (
+            <>
+              <div className="why">Start with <b>{isCustom ? 'Day' : 'Workout'} {cb.pick.index}</b> ({cb.pick.title.replace(/ · /g, ', ')}) instead. {cb.why} Order within the {isCustom ? 'cycle' : 'week'} doesn't matter.</div>
+              <button className="btn sm" style={{ marginTop: 12 }} onClick={() => onStart(pos.week, cb.pick.index)}>Start {isCustom ? 'Day' : 'Workout'} {cb.pick.index}</button>
+            </>
+          ) : (
+            <div className="why">{isCustom ? 'Day' : 'Workout'} {cb.planned.index} is the right one to come back with. {cb.why} Ease in: aim for the low end of the rep range.</div>
+          )}
         </div>
       )}
 

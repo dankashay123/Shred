@@ -1033,3 +1033,10 @@ textarea.textin { font-family: var(--body); }
 .pcstrip button.on { border-color: #d4c8ff; box-shadow: 0 0 12px -2px var(--glow); color: var(--ink); }
 .pcstrip button.other { opacity: 0.35; }
 .takeover.rest .actions { grid-template-columns: 1fr 1fr 1fr; }
+.wkmini { margin-top: 14px; gap: 10px; }
+.wkmini .linkbtn { font-size: 11px; }
+.restnotecard { margin-top: 8px; font-size: 12.5px; line-height: 1.4; opacity: 0.85; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08); }
+.pace.ahead, .pace.on { color: var(--good); }
+.pace.behind { color: var(--gold); }
+.comeback { border-color: var(--line-hi); }
+.comeback .why { font-size: 13.5px; line-height: 1.45; margin-top: 6px; }

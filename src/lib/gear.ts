@@ -17,7 +17,20 @@ export const BAR = 45;
 export const isTwoSided = (name: string) => /\bdips?\b/i.test(name) && /machine|plate|loaded/i.test(name);
 
 /** How an exercise is loaded. */
-export type Equip = 'barbell' | 'plates' | 'dumbbell' | 'stack' | 'other';
+export type Equip = 'barbell' | 'plates' | 'oneside' | 'dumbbell' | 'stack' | 'other';
+
+/** How you told the app a lift is loaded (overrides the guess from its name). */
+export type LoadAs = 'barbell' | 'both' | 'oneside' | 'stack' | 'dumbbell' | 'body';
+export const LOAD_LABEL: Record<LoadAs, string> = {
+  barbell: 'Barbell (45 lb bar)', both: 'Plates on both sides, no bar', oneside: 'Plates on one side', stack: 'Pin stack', dumbbell: 'Dumbbells', body: 'Bodyweight + added weight',
+};
+const LOAD_EQUIP: Record<LoadAs, Equip> = { barbell: 'barbell', both: 'plates', oneside: 'oneside', stack: 'stack', dumbbell: 'dumbbell', body: 'other' };
+export const equipFromLoad = (l: LoadAs) => LOAD_EQUIP[l];
+/** The loading the app guesses from the name. */
+export function loadGuess(id: string, name: string): LoadAs {
+  const e = equipOf(id, name);
+  return e === 'barbell' ? 'barbell' : e === 'plates' ? 'both' : e === 'oneside' ? 'oneside' : e === 'stack' ? 'stack' : e === 'dumbbell' ? 'dumbbell' : 'body';
+}
 
 export function equipOf(id: string, name: string): Equip {
   const n = name.toLowerCase();
@@ -61,6 +74,8 @@ export function snapLoad(w: number, equip: Equip, gear: Gear, bar: number): numb
       return w < bar ? Math.max(5, roundStep(w, 5)) : nearest(totals(gear, bar), w);
     case 'plates':
       return nearest(totals(gear, 0), w) || Math.max(5, roundStep(w, 5));
+    case 'oneside':
+      return nearest(totals(gear, 0).map((t) => t / 2), w) || Math.max(2.5, roundStep(w, 2.5));
     case 'dumbbell':
       return Math.min(gear.dbMax, Math.max(gear.dbStep, roundStep(w, gear.dbStep)));
     case 'stack':
@@ -77,6 +92,8 @@ export function stepFor(equip: Equip, gear: Gear): number {
     case 'barbell':
     case 'plates':
       return Number.isFinite(small) ? small * 2 : 5;
+    case 'oneside':
+      return Number.isFinite(small) ? small : 5;
     case 'dumbbell': return gear.dbStep;
     case 'stack': return gear.stackStep;
     default: return 5;
