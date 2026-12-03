@@ -4,6 +4,7 @@ import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
+import { PhotoLockCard } from '../components/PhotoLock';
 import { ALL_PLATES, DEFAULT_GEAR, type Gear } from '../lib/gear';
 
 const DURATIONS = [30, 45, 60, 75, 90];
@@ -60,6 +61,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
 
       <div className="h2">Your data</div>
       <CloudCard />
+      <PhotoLockCard />
       <div className="card stack">
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <span style={{ color: persisted ? 'var(--good)' : 'var(--gold)' }}><Icon name={persisted ? 'check' : 'alert'} /></span>

@@ -13,6 +13,9 @@ const range = (r: R) => {
 };
 const setText = (s: { weight: number; reps: number }) => `${s.weight}×${s.reps}`;
 
+import { LockedPhotos, usePhotoLock } from '../components/PhotoLock';
+import { usePhotosOpen } from '../lib/lock';
+
 export function Report({ round, sessions, current, onClose }: { round: number; sessions: Session[]; current: boolean; onClose: () => void }) {
   const body = useLiveQuery(() => db.body.toArray(), []);
   const photos = useLiveQuery(() => db.photos.toArray(), []);
@@ -21,6 +24,8 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
   useEffect(() => () => { if (urls) { URL.revokeObjectURL(urls.a); URL.revokeObjectURL(urls.b); } }, [urls]);
   const [withPhotos, setWithPhotos] = useState(false);
   const [busy, setBusy] = useState(false);
+  const lock = usePhotoLock();
+  const photosOpen = usePhotosOpen(lock);
 
   if (!body || !photos) return null;
   const complete = !!r && !current;
@@ -61,7 +66,8 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
               </div>
             ) : <p className="muted" style={{ fontSize: 13.5 }}>Log weigh-ins and a waist measurement in Progress → Body to see the change here.</p>}
 
-            {urls && r.photos && (
+            {r.photos && !photosOpen && <div style={{ marginTop: 10 }}><LockedPhotos count={2} lock={lock} /></div>}
+            {urls && r.photos && photosOpen && (
               <div className="compare" style={{ marginTop: 10 }}>
                 <figure style={{ margin: 0 }}><img src={urls.b} alt="Before" /><div className="eyebrow">{r.photos.before.label} · {new Date(r.photos.before.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div></figure>
                 <figure style={{ margin: 0 }}><img src={urls.a} alt="After" /><div className="eyebrow">{r.photos.after.label} · {new Date(r.photos.after.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div></figure>
@@ -81,9 +87,9 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
               </div>
             ) : <p className="muted" style={{ fontSize: 13.5 }}>Do a lift in two or more sessions to see your strength change.</p>}
 
-            <button className="spread card" style={{ width: '100%', textAlign: 'left', marginTop: 20 }} onClick={() => setWithPhotos(!withPhotos)} disabled={!r.photos}>
-              <div style={{ fontSize: 14 }}><b>Include photos in the image</b><div className="muted" style={{ fontSize: 12.5 }}>{r.photos ? 'Off by default, since the image is meant for sharing' : 'Needs two progress photos from this round'}</div></div>
-              <span className={`toggle ${withPhotos && r.photos ? 'on' : ''}`} />
+            <button className="spread card" style={{ width: '100%', textAlign: 'left', marginTop: 20 }} onClick={() => setWithPhotos(!withPhotos)} disabled={!r.photos || !photosOpen}>
+              <div style={{ fontSize: 14 }}><b>Include photos in the image</b><div className="muted" style={{ fontSize: 12.5 }}>{!r.photos ? 'Needs two progress photos from this round' : !photosOpen ? 'Unlock photos first' : 'Off by default, since the image is meant for sharing'}</div></div>
+              <span className={`toggle ${withPhotos && r.photos && photosOpen ? 'on' : ''}`} />
             </button>
           </>
         )}
@@ -92,7 +98,7 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
         <div className="wk-foot">
           <button className="btn big" disabled={busy} onClick={async () => {
             setBusy(true);
-            try { await shareImage(await drawReport(r, withPhotos), `shred-round-${r.round}.png`); } finally { setBusy(false); }
+            try { await shareImage(await drawReport(r, withPhotos && photosOpen), `shred-round-${r.round}.png`); } finally { setBusy(false); }
           }}><Icon name="share" /> {busy ? 'Making image…' : 'Share report card'}</button>
         </div>
       )}

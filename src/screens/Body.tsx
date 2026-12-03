@@ -5,6 +5,10 @@ import { position } from '../lib/logic';
 import { weightTrend } from '../lib/stats';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
+import { addPhoto, photoLabel } from '../lib/photos';
+import { LockButton, LockedPhotos, usePhotoLock } from '../components/PhotoLock';
+import { usePhotosOpen } from '../lib/lock';
+import { CheckInSheet, getCheckIns, kcalText } from '../components/CheckInSheet';
 
 const MEASURES: { key: keyof BodyEntry; label: string }[] = [
   { key: 'waist', label: 'Waist' },
@@ -15,28 +19,7 @@ const MEASURES: { key: keyof BodyEntry; label: string }[] = [
 ];
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const signed = (n: number, d = 1) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(d)}`;
-
-/** Downscale a camera photo to a ~1280px JPEG so storage and backups stay small. */
-async function shrink(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * scale);
-    c.height = Math.round(img.naturalHeight * scale);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? file), 'image/jpeg', 0.82));
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+const signed = (n: number, d = 1) => { const r = Number(n.toFixed(d)); return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toFixed(d)}`; };
 
 function usePhotoUrls(photos: Photo[] | undefined) {
   const urls = useMemo(() => new Map((photos ?? []).map((p) => [p.id!, URL.createObjectURL(p.blob)])), [photos]);
@@ -72,7 +55,11 @@ function WeightChart({ points }: { points: { at: number; weight: number; trend: 
 export function Body({ sessions, settings }: { sessions: Session[]; settings: Settings }) {
   const entries = useLiveQuery(() => db.body.orderBy('at').toArray(), []);
   const photos = useLiveQuery(() => db.photos.orderBy('at').toArray(), []);
-  const urls = usePhotoUrls(photos);
+  const lock = usePhotoLock();
+  const photosOpen = usePhotosOpen(lock);
+  const urls = usePhotoUrls(photosOpen ? photos : undefined);
+  const checkins = useLiveQuery(() => getCheckIns(), []);
+  const [ciOpen, setCiOpen] = useState(false);
   const [w, setW] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [mOpen, setMOpen] = useState(false);
@@ -81,14 +68,14 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
   const [compare, setCompare] = useState<[number, number] | null>(null);
   const [label, setLabel] = useState<string | null>(null);
 
-  if (!entries || !photos) return null;
+  if (!entries || !photos || !checkins) return null;
 
   const trend = weightTrend(entries);
   const last = trend[trend.length - 1];
   const first = trend[0];
   const weekAgo = [...trend].reverse().find((p) => last && p.at <= last.at - 6.5 * 864e5);
   const pos = position(sessions, settings.round, settings.track);
-  const suggestedLabel = pos.plan === 'custom' ? `Cycle ${pos.week}` : `Week ${Math.min(6, Math.floor(pos.doneCount / 6))}`;
+  const suggestedLabel = photoLabel(pos);
   const measured = entries.filter((e) => MEASURES.some((m) => e[m.key] != null));
 
   async function saveWeight() {
@@ -115,10 +102,6 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
     setMOpen(false);
   }
 
-  async function addPhoto(file: File, lbl: string) {
-    const blob = await shrink(file);
-    await db.photos.add({ at: Date.now(), label: lbl, blob });
-  }
 
   const firstOf = (k: keyof BodyEntry) => measured.find((e) => e[k] != null)?.[k] as number | undefined;
   const lastOf = (k: keyof BodyEntry) => [...measured].reverse().find((e) => e[k] != null)?.[k] as number | undefined;
@@ -154,6 +137,33 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
         {msg && <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{msg}</div>}
       </div>
 
+      {/* weekly check-ins */}
+      <div className="h2 spread">
+        <span>Weekly check-ins</span>
+        <button className="chip accent" onClick={() => setCiOpen(true)}><Icon name="scale" size={13} /> Check in</button>
+      </div>
+      {checkins.length === 0 ? (
+        <div className="card muted" style={{ fontSize: 14, lineHeight: 1.5 }}>
+          Once a week: weigh in, measure your waist, take a photo, and see whether your calories need a nudge to stay at 0.5–1.25% a week.
+        </div>
+      ) : (
+        <div className="card">
+          {[...checkins].reverse().slice(0, 6).map((c) => (
+            <div key={c.at} className="cirow">
+              <span className="nm">{fmtDate(c.at)}<span className="faint">{c.weight != null ? `${c.weight.toFixed(1)} lb` : 'no weight'}{c.change != null ? ` · ${signed(c.change)} lb/wk` : ''}{c.waistChange != null ? ` · waist ${signed(c.waistChange, 2)}"` : ''}</span></span>
+              <span className={`chip ${c.adjust ? 'accent' : ''}`}>{c.adjust ? kcalText(c.adjust) : c.verdict === 'nodata' ? 'no data' : 'kept'}</span>
+            </div>
+          ))}
+          {settings.kcalAdjust !== 0 && (
+            <div className="spread faint" style={{ fontSize: 12.5, marginTop: 10 }}>
+              <span>Fuel targets include {kcalText(settings.kcalAdjust)} a day</span>
+              <button className="linkbtn" style={{ fontSize: 12.5 }} onClick={() => { if (confirm('Go back to the plan\'s own calorie targets?')) void saveSettings({ kcalAdjust: 0 }); }}>Reset</button>
+            </div>
+          )}
+        </div>
+      )}
+      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
+
       {/* measurements */}
       <div className="h2 spread">
         <span>Measurements · in</span>
@@ -181,10 +191,19 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
       {/* photos */}
       <div className="h2 spread">
         <span>Progress photos</span>
-        {photos.length >= 2 && (
-          <button className="chip" onClick={() => setCompare([photos[0].id!, photos[photos.length - 1].id!])}>Compare</button>
-        )}
+        <span className="row" style={{ gap: 6 }}>
+          {photosOpen && photos.length >= 2 && (
+            <button className="chip" onClick={() => setCompare([photos[0].id!, photos[photos.length - 1].id!])}>Compare</button>
+          )}
+          <LockButton lock={lock} />
+        </span>
       </div>
+      {!photosOpen ? (
+        <>
+          <LockedPhotos count={photos.length} lock={lock} />
+          <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => setLabel(suggestedLabel)}><Icon name="plus" size={16} /> Add photo</button>
+        </>
+      ) : (
       <div className="photogrid">
         {photos.map((p) => (
           <button key={p.id} className="photo" onClick={() => setView(p)}>
@@ -197,7 +216,8 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
           <span>Add photo</span>
         </button>
       </div>
-      <p className="faint" style={{ fontSize: 12.5, marginTop: 10 }}>Photos stay on this phone and are included in your backups.</p>
+      )}
+      <p className="faint" style={{ fontSize: 12.5, marginTop: 10 }}>Photos stay on this phone and are included in your backups.{lock ? '' : ' You can lock them with a passcode in Settings.'}</p>
 
       {/* history */}
       {entries.length > 0 && (
@@ -252,7 +272,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
         </label>
       </Sheet>
 
-      <Sheet open={!!view} onClose={() => setView(null)} title={view ? `${view.label} · ${fmtDate(view.at)}` : ''}>
+      <Sheet open={!!view && photosOpen} onClose={() => setView(null)} title={view ? `${view.label} · ${fmtDate(view.at)}` : ''}>
         {view && (
           <>
             <img src={urls.get(view.id!)} alt="" style={{ width: '100%', borderRadius: 18, display: 'block' }} />
@@ -263,7 +283,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
         )}
       </Sheet>
 
-      <Sheet open={!!compare} onClose={() => setCompare(null)} title="Compare">
+      <Sheet open={!!compare && photosOpen} onClose={() => setCompare(null)} title="Compare">
         {compare && (() => {
           const pick = (side: 0 | 1, id: number) => setCompare(side === 0 ? [id, compare[1]] : [compare[0], id]);
           return (
