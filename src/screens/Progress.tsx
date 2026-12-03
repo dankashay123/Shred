@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { TOTAL_WORKOUTS, getWorkout } from '../data/program';
+import { TOTAL_WORKOUTS } from '../data/program';
+import { shortLabelFor, workoutFor } from '../lib/plan';
 import { db, roundOf, type Session, type Settings } from '../lib/db';
 import { bucketLabel, recordsByRange } from '../lib/stats';
 import { shareCard } from '../lib/shareCard';
@@ -56,7 +57,8 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
     },
     { sets: 0, volume: 0, cardio: 0 },
   );
-  const unique = new Set(done.filter((s) => roundOf(s) === round).map((s) => `${s.week}-${s.workout}`)).size;
+  const custom = settings.track === 'custom';
+  const unique = new Set(done.filter((s) => roundOf(s) === round && (s.plan === 'custom') === custom).map((s) => `${s.week}-${s.workout}`)).size;
 
   const exercises = useMemo(() => {
     const map = new Map<string, ExHistory>();
@@ -68,7 +70,7 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
       }
       for (const [id, sets] of byEx) {
         const best = sets.reduce((a, b) => (e1rm(b.weight, b.reps) > e1rm(a.weight, a.reps) ? b : a));
-        const h = map.get(id) ?? { id, name: getWorkout(s.week, s.workout).exercises.find((e) => e.id === id)?.name ?? best.name, points: [] };
+        const h = map.get(id) ?? { id, name: workoutFor(s).exercises.find((e) => e.id === id)?.name ?? best.name, points: [] };
         h.points.push({ at: s.startedAt, e1rm: e1rm(best.weight, best.reps), best });
         map.set(id, h);
       }
@@ -87,11 +89,11 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
       </div>
 
       {view === 'body' && <Body sessions={sessions} settings={settings} />}
-      {view === 'calendar' && <Calendar sessions={sessions} round={round} />}
+      {view === 'calendar' && <Calendar sessions={sessions} round={round} track={settings.track} />}
       {view === 'lifts' && (<>
 
       <div className="stats">
-        <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}<small>/{TOTAL_WORKOUTS}</small></div></div>
+        <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}{!custom && <small>/{TOTAL_WORKOUTS}</small>}</div></div>
         <div className="stat"><div className="eyebrow">Cardio accel.</div><div className="v">{Math.round(totals.cardio / 60)}<small>min</small></div></div>
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
@@ -124,7 +126,7 @@ export function Progress({ sessions, settings, canReopen, onReopen }: { sessions
           return (
             <button key={s.id} className="exrow" onClick={() => setSesId(s.id!)}>
               <span className="nm">
-                {roundOf(s) > 1 ? `R${roundOf(s)} · ` : ''}W{s.week} · {getWorkout(s.week, s.workout).title}
+                {roundOf(s) > 1 ? `R${roundOf(s)} · ` : ''}{shortLabelFor(s)} · {workoutFor(s).title}
                 <div className="faint" style={{ fontSize: 12.5, marginTop: 2 }}>
                   {s.skipped ? `${fmtDate(s.startedAt)} · Skipped` : `${fmtDate(s.startedAt)} · ${st.minutes} min · ${st.sets} sets · ${Math.round(st.cardioMin)} min cardio`}
                 </div>

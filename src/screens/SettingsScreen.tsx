@@ -3,6 +3,7 @@ import { CARDIO_OPTIONS } from '../data/program';
 import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
+import { CloudCard } from '../components/CloudCard';
 
 const DURATIONS = [30, 45, 60, 75, 90];
 
@@ -64,6 +65,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
       </div>
 
       <div className="h2">Your data</div>
+      <CloudCard />
       <div className="card stack">
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <span style={{ color: persisted ? 'var(--good)' : 'var(--gold)' }}><Icon name={persisted ? 'check' : 'alert'} /></span>
@@ -73,7 +75,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
               : <>Storage isn't confirmed persistent yet. Installing to the Home Screen fixes this. Keep backups either way.</>}
             <div className="muted" style={{ marginTop: 4 }}>
               {sessionCount} workouts stored on this phone.
-              {settings.lastBackupAt ? ` Last backup ${new Date(settings.lastBackupAt).toLocaleDateString()}.` : ' No backup yet.'}
+              {settings.lastBackupAt ? ` Last file backup ${new Date(settings.lastBackupAt).toLocaleDateString()}.` : ' No file backup yet.'}
             </div>
           </div>
         </div>
@@ -101,11 +103,11 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
       <div className="h2">Program</div>
       <div className="card stack">
         <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-          You're on <b>round {settings.round}</b>. Starting over takes you back to week 1, workout 1. Past workouts stay in your history, and weight suggestions still use them.
+          You're on <b>round {settings.round}</b>{settings.track === 'custom' ? ', running your own program' : ''}. Starting over takes you back to week 1, workout 1 of the 6-week plan. Past workouts stay in your history, and weight suggestions still use them. Edit workouts or build your own program in the Program tab.
         </div>
         <button className="btn sm ghost" onClick={async () => {
           if (!confirm(`Start round ${settings.round + 1} from week 1? Your history is kept.`)) return;
-          await saveSettings({ round: settings.round + 1 });
+          await saveSettings({ round: settings.round + 1, track: 'shred' });
           setMsg(`Round ${settings.round + 1} started.`);
         }}>Start over from week 1</button>
       </div>
@@ -115,11 +117,11 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         if (!confirm('Erase ALL workouts, body data and photos? This cannot be undone.')) return;
         if (!confirm('Really erase everything? Make a backup first if you might want it.')) return;
         await Promise.all([db.sessions.clear(), db.body.clear(), db.photos.clear()]);
-        await saveSettings({ round: 1 });
+        await saveSettings({ round: 1, track: 'shred' });
         setMsg('All data erased.');
       }}><Icon name="trash" size={18} /> Erase all data</button>
 
-      <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · data never leaves this phone</p>
+      <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · your data stays on this phone and your own backups</p>
     </div>
   );
 }

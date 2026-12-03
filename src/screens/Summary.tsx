@@ -1,19 +1,19 @@
-import { getWorkout } from '../data/program';
+import { labelFor, workoutOf } from '../lib/plan';
 import type { Session } from '../lib/db';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { shareCard } from '../lib/shareCard';
 
-export function Summary({ session, all, round, onClose }: { session: Session; all: Session[]; round: number; onClose: () => void }) {
+export function Summary({ session, all, round, track, onClose }: { session: Session; all: Session[]; round: number; track: 'shred' | 'custom'; onClose: () => void }) {
   const st = sessionStats(session);
   const prs = prsIn(session, all);
-  const pos = position(all, round);
-  const next = pos.finished ? null : getWorkout(pos.week, pos.workout);
+  const pos = position(all, round, track);
+  const next = pos.finished ? null : workoutOf(pos.week, pos.workout, pos.plan);
   return (
     <div className="wk">
       <div className="wk-body">
         <div className="done-hero">
-          <div className="eyebrow">Week {session.week} · Workout {session.workout}</div>
+          <div className="eyebrow">{labelFor(session)}</div>
           <div className="big" style={{ marginTop: 12 }}>Workout<br /><span>done.</span></div>
         </div>
         <div className="stats" style={{ marginTop: 20 }}>
@@ -36,7 +36,7 @@ export function Summary({ session, all, round, onClose }: { session: Session; al
         )}
         {next && (
           <div className="card" style={{ marginTop: 24 }}>
-            <div className="eyebrow">Next up · Week {pos.week} · Workout {pos.workout}</div>
+            <div className="eyebrow">Next up · {labelFor({ week: pos.week, workout: pos.workout, plan: pos.plan === 'custom' ? 'custom' : undefined })}</div>
             <div className="display" style={{ fontSize: 17, marginTop: 8 }}>{next.title}</div>
           </div>
         )}

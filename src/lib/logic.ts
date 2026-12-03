@@ -1,5 +1,6 @@
 import { PROGRAM, TOTAL_WORKOUTS } from '../data/program';
 import { roundOf, type Session, type SetLog } from './db';
+import { planOf, planState, shredWeek, type PlanId } from './plan';
 
 /** Epley estimated one-rep max. */
 export const e1rm = (w: number, r: number) => (r <= 1 ? w : w * (1 + r / 30));
@@ -29,20 +30,81 @@ export function suggestWeight(
     if (sets.length) break;
   }
   if (!sets.length) return null;
-  const best = sets.reduce((a, b) => (e1rm(b.weight, b.reps) > e1rm(a.weight, a.reps) ? b : a));
+  const best = sets.reduce((a, b) => (capacity(b) > capacity(a) ? b : a));
   const target = Math.round((range[0] + range[1]) / 2);
-  const weight = Math.max(5, roundTo(e1rm(best.weight, best.reps) / (1 + target / 30)));
+  const weight = Math.max(5, roundTo(capacity(best) / (1 + target / 30)));
   return { weight, basis: best };
 }
+
+/**
+ * Estimated 1RM that also counts the reps you had left. 8 reps with 2 in the tank
+ * is really a 10-rep effort. Sets with no effort logged count as taken to failure.
+ */
+export const capacity = (s: Pick<SetLog, 'weight' | 'reps' | 'rir'>) => e1rm(s.weight, s.reps + Math.min(3, s.rir ?? 0));
+
+export interface NextSetAdvice { weight: number; dir: 'up' | 'down' | 'hold'; why: string }
+
+/**
+ * After a set, suggest the weight for the next one. Reps left in the tank (2+) or
+ * blowing past the range → go up. Failing below the range → come down.
+ */
+export function nextSetAdvice(last: SetLog, range: [number, number]): NextSetAdvice | null {
+  if (last.weight <= 0 || last.stages?.length) return null;
+  const [lo, hi] = range;
+  const mid = Math.round((lo + hi) / 2);
+  const ideal = roundTo(capacity(last) / (1 + mid / 30));
+  const step = last.weight >= 100 ? 10 : 5;
+  if ((last.rir ?? 0) >= 2 || last.reps > hi) {
+    const w = Math.min(Math.max(ideal, last.weight + 5), last.weight + step * 2);
+    const why = last.reps > hi ? `${last.reps} reps is past ${hi}` : `${last.rir! >= 3 ? '3+' : last.rir} reps left last set`;
+    return { weight: w, dir: 'up', why };
+  }
+  if (last.reps < lo && last.rir === 0) {
+    const w = Math.max(5, Math.min(ideal, last.weight - 5));
+    return { weight: w, dir: 'down', why: `Failed at ${last.reps}, under ${lo}` };
+  }
+  return { weight: last.weight, dir: 'hold', why: '' };
+}
+
+/**
+ * "Beat last time": the most recent earlier set of this exercise with the same set number,
+ * done in a similar rep range, and what would beat it.
+ */
+export function beatTarget(
+  history: Session[],
+  exerciseId: string,
+  setNum: number,
+  range: [number, number],
+  excludeSessionId?: number,
+): { last: SetLog; when: number; weight: number; reps: number } | null {
+  const [lo, hi] = range;
+  const sessions = history.filter((s) => s.id !== excludeSessionId && !s.skipped).sort((a, b) => b.startedAt - a.startedAt);
+  for (const s of sessions) {
+    const mine = s.sets.filter((x) => x.exerciseId === exerciseId && x.reps > 0);
+    if (!mine.length) continue;
+    const inRange = mine.filter((x) => x.reps >= lo - 2 && x.reps <= hi + 3);
+    if (!inRange.length) continue;
+    const last = inRange.find((x) => x.set === setNum) ?? inRange[inRange.length - 1];
+    if (last.weight > 0 && last.reps >= hi) return { last, when: s.startedAt, weight: last.weight + 5, reps: lo };
+    return { last, when: s.startedAt, weight: last.weight, reps: last.reps + 1 };
+  }
+  return null;
+}
+
+/** True when a set is better than an earlier one: more reps at the weight, or more weight for the reps. */
+export const beats = (s: Pick<SetLog, 'weight' | 'reps'>, prev: Pick<SetLog, 'weight' | 'reps'>) =>
+  (s.weight >= prev.weight && s.reps > prev.reps) || (s.weight > prev.weight && s.reps >= prev.reps);
 
 export const dropWeight = (w: number, pct = 0.25) => Math.max(0, roundTo(w * (1 - pct)));
 
 export interface Position {
-  week: number;
+  plan: PlanId;
+  week: number; // for your own program: the cycle
   workout: number;
   doneCount: number;
   doneSet: Set<string>;
   finished: boolean;
+  total: number; // workouts in the 6 weeks, or in one cycle of your program
 }
 
 export const key = (w: number, i: number) => `${w}-${i}`;
@@ -51,18 +113,29 @@ export const key = (w: number, i: number) => `${w}-${i}`;
  * Next workout = first not-yet-finished workout in the earliest unfinished week of the
  * current round. No fixed rest days.
  */
-export function position(sessions: Session[], round = 1): Position {
+export function position(sessions: Session[], round = 1, plan: PlanId = 'shred'): Position {
   const doneSet = new Set(
-    sessions.filter((s) => s.finishedAt && roundOf(s) === round).map((s) => key(s.week, s.workout)),
+    sessions
+      .filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === plan)
+      .map((s) => key(s.week, s.workout)),
   );
-  for (const wk of PROGRAM) {
-    for (const wo of wk.workouts) {
-      if (!doneSet.has(key(wk.week, wo.index))) {
-        return { week: wk.week, workout: wo.index, doneCount: doneSet.size, doneSet, finished: false };
+  if (plan === 'custom') {
+    const n = planState().custom?.workouts.length ?? 0;
+    if (!n) return { plan, week: 1, workout: 1, doneCount: doneSet.size, doneSet, finished: true, total: 0 };
+    for (let c = 1; c < 10000; c++) {
+      for (let i = 1; i <= n; i++) {
+        if (!doneSet.has(key(c, i))) return { plan, week: c, workout: i, doneCount: doneSet.size, doneSet, finished: false, total: n };
       }
     }
   }
-  return { week: 6, workout: 6, doneCount: TOTAL_WORKOUTS, doneSet, finished: true };
+  for (const base of PROGRAM) {
+    for (const wo of shredWeek(base.week).workouts) {
+      if (!doneSet.has(key(base.week, wo.index))) {
+        return { plan, week: base.week, workout: wo.index, doneCount: doneSet.size, doneSet, finished: false, total: TOTAL_WORKOUTS };
+      }
+    }
+  }
+  return { plan, week: 6, workout: 6, doneCount: TOTAL_WORKOUTS, doneSet, finished: true, total: TOTAL_WORKOUTS };
 }
 
 export function sessionStats(s: Session) {

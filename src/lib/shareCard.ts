@@ -1,4 +1,4 @@
-import { getWorkout } from '../data/program';
+import { labelFor, workoutFor } from './plan';
 import type { Session } from './db';
 import { sessionStats } from './logic';
 
@@ -41,7 +41,7 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   c.height = H;
   const ctx = c.getContext('2d')!;
   const st = sessionStats(session);
-  const wo = getWorkout(session.week, session.workout);
+  const wo = workoutFor(session);
 
   // void
   ctx.fillStyle = '#020203';
@@ -86,7 +86,7 @@ export async function drawShareCard(session: Session, prs: { name: string; weigh
   const date = new Date(session.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
   ctx.fillStyle = '#8b889e';
   ctx.font = '500 24px "JetBrains Mono"';
-  spaced(ctx, `WEEK ${session.week} · WORKOUT ${session.workout} · ${date}`, pad, 420, 4);
+  spaced(ctx, `${labelFor(session).toUpperCase()} · ${date}`, pad, 420, 4);
 
   // title
   ctx.fillStyle = '#ecebf3';

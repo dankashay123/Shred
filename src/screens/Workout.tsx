@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CARDIO_OPTIONS, DROPSET_HOW, PROGRAM, getWorkout, type Exercise } from '../data/program';
+import { CARDIO_OPTIONS, DROPSET_HOW, type Exercise } from '../data/program';
+import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
-import { dropWeight, fmtRange, formatClock, pickCardio, suggestWeight } from '../lib/logic';
+import { beatTarget, beats, dropWeight, fmtRange, formatClock, nextSetAdvice, pickCardio, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
 import { Ring } from '../components/Ring';
@@ -15,6 +16,8 @@ import { CARDIO_GUIDES } from '../data/guides';
 import { isBarbell, plateMath, warmups } from '../lib/plates';
 
 const PAUSE_SECONDS = 20; // rest-pause: run in place 15-20 s
+const EMPTY_EX: Exercise = { id: '-', name: 'No exercises', sets: 0, reps: [0, 0] };
+const slugOk = (n: string) => /[a-z0-9]/i.test(n);
 
 interface Props {
   session: Session;
@@ -28,10 +31,12 @@ const fmtSet = (s: { weight: number; reps: number }) => `${s.weight > 0 ? `${s.w
 
 export function Workout({ session, history, settings, onMinimize, onFinished }: Props) {
   const id = session.id!;
-  const week = PROGRAM[session.week - 1];
-  const workout = getWorkout(session.week, session.workout);
+  const plan = planOf(session);
+  const week = weekOf(session.week, plan);
+  const workout = workoutFor(session);
   const exercises = workout.exercises;
-  const ex = exercises[session.cursor];
+  // An edited program can leave the cursor past the end; fall back safely.
+  const ex = exercises[session.cursor] ?? exercises[0] ?? EMPTY_EX;
   const nameOf = (e: Exercise) => session.swaps[e.id] ?? e.name;
   const setsFor = (e: Exercise) => session.sets.filter((s) => s.exerciseId === e.id);
   const logged = setsFor(ex);
@@ -62,6 +67,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
 
   // ---------- inputs ----------
   const suggestion = useMemo(() => suggestWeight(history, ex.id, ex.reps, id), [history, ex.id, ex.reps, id]);
+  const beat = useMemo(() => beatTarget(history, ex.id, setNum, ex.reps, id), [history, ex.id, setNum, ex.reps, id]);
+  const lastLogged = logged[logged.length - 1];
+  const advice = lastLogged ? nextSetAdvice(lastLogged, ex.reps) : null;
   const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(midReps);
@@ -76,7 +84,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       return;
     }
     const last = logged[logged.length - 1];
-    setWeight(last?.weight ?? suggestion?.weight ?? 0);
+    const adv = last ? nextSetAdvice(last, ex.reps) : null;
+    setWeight(adv?.weight ?? last?.weight ?? suggestion?.weight ?? 0);
     setReps(midReps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ex.id, setNum]);
@@ -288,7 +297,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       <div className="wk-top">
         <button className="iconbtn" aria-label="Minimize workout" onClick={onMinimize}><Icon name="down" /></button>
         <div className="mid">
-          <div className="t">Week {session.week} · Workout {session.workout}</div>
+          <div className="t">{labelFor(session)}</div>
           <div className="c">{elapsed} · {Math.round(session.cardioSeconds / 60)} min cardio</div>
         </div>
         <button className="iconbtn" aria-label="All exercises" onClick={() => setSheet('list')}><Icon name="list" /></button>
@@ -334,13 +343,28 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
 
           {dropHere && <div className="chip drop" style={{ marginTop: 8 }}><Icon name="flame" size={14} /> Last set: rest-pause dropset</div>}
 
+          {!exDone && advice && advice.dir !== 'hold' && (
+            <div className={`advice ${advice.dir}`}>
+              <Icon name={advice.dir === 'up' ? 'arrowup' : 'arrowdown'} size={16} />
+              <span>{advice.why} → <b>{advice.weight} lb</b> for set {setNum}</span>
+            </div>
+          )}
+          {!exDone && beat && !dropHere && (
+            <div className="beat">
+              <span className="eyebrow">Beat last time</span>
+              <span>
+                <span className="faint">{new Date(beat.when).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · set {beat.last.set}: {fmtSet(beat.last)}</span>
+                <b>→ {fmtSet(beat)}</b>
+              </span>
+            </div>
+          )}
           <div className="hint">
-            {suggestion ? (
-              <>Last time <b>{fmtSet(suggestion.basis)}</b> → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
-            ) : logged.length === 0 ? (
+            {logged.length > 0 ? null : suggestion ? (
+              <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
+            ) : (
               <>First time on this one. Pick a weight you can take close to failure in {fmtRange(ex.reps)} reps. Use 0 for bodyweight.</>
-            ) : null}
-            {ex.note && <div style={{ marginTop: 6 }}>{ex.note}</div>}
+            )}
+            {ex.note && <div style={{ marginTop: logged.length ? 0 : 6 }}>{ex.note}</div>}
           </div>
 
           {note ? (
@@ -386,6 +410,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             <div className="logged">
               {logged.map((s) => {
                 const i = session.sets.indexOf(s);
+                const prev = beatTarget(history, ex.id, s.set, ex.reps, id)?.last;
+                const won = prev && beats(s, prev);
                 return (
                   <button key={i} onClick={() => openEdit(i)}>
                     <span className="s">Set {s.set}</span>
@@ -393,7 +419,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                       {fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}
                       {s.rir != null && !s.stages?.length && <span className="faint" style={{ fontWeight: 400 }}> · {effortLabel(s.rir)}</span>}
                     </span>
-                    <Icon name="check" size={18} />
+                    {won ? <span className="won" title="Beat last time"><Icon name="arrowup" size={14} /> Beat</span> : <Icon name="check" size={18} />}
                   </button>
                 );
               })}
@@ -480,6 +506,21 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
             void update({ swaps });
             setSheet(null);
           }}>Save</button>
+          {swapName.trim() && slugOk(swapName) && (
+            <button className="btn sm ghost" onClick={async () => {
+              const name = swapName.trim();
+              const where = plan === 'custom' ? 'your program' : 'every week of the plan';
+              if (!confirm(`Replace ${ex.name} with ${name} in ${where}? You can change it back in Program.`)) return;
+              const newId = await renameEverywhere(plan, ex.id, name);
+              const swaps = { ...session.swaps };
+              delete swaps[ex.id];
+              await update({
+                swaps,
+                sets: session.sets.map((x) => (x.exerciseId === ex.id ? { ...x, exerciseId: newId, name } : x)),
+              });
+              setSheet(null);
+            }}>Use it from now on</button>
+          )}
           {session.swaps[ex.id] && (
             <button className="btn sm ghost" onClick={() => {
               const swaps = { ...session.swaps };

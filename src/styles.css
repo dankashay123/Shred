@@ -725,3 +725,75 @@ textarea.textin { font-family: var(--body); }
 .sixrow i.skipped, .legend.skipped { background: transparent; border: 1px dashed var(--muted); }
 .sixrow i.next, .legend.next { background: transparent; box-shadow: 0 0 0 1.5px var(--text) inset; }
 .legend { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 4px; }
+
+/* ---------- smarter suggestions ---------- */
+.advice {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 12px; padding: 9px 12px;
+  border-radius: 14px;
+  font-size: 13.5px; line-height: 1.35;
+  border: 1px solid var(--line-hi);
+  background: rgba(167, 139, 250, 0.07);
+  color: var(--accent-hi);
+}
+.advice b { color: var(--text); font-weight: 600; }
+.advice.down { border-color: rgba(255, 138, 101, 0.3); background: rgba(255, 138, 101, 0.06); color: var(--warn); }
+.advice svg { flex-shrink: 0; }
+.beat {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin-top: 12px; padding: 10px 0 0;
+  border-top: 1px dashed var(--line);
+  font-size: 13.5px;
+}
+.beat > span:last-child { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.beat .faint { font-size: 12px; }
+.beat b { font-family: var(--mono); font-weight: 600; color: var(--accent-hi); letter-spacing: 0.02em; }
+.logged .won {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--accent-hi);
+  padding: 3px 7px; border-radius: 99px;
+  border: 1px solid var(--line-hi);
+  box-shadow: 0 0 14px -4px var(--glow);
+}
+
+/* ---------- program editor ---------- */
+.edited { color: var(--accent-hi); }
+.edlist { display: flex; flex-direction: column; gap: 8px; }
+.edrow {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.edname {
+  flex: 1; min-width: 0;
+  background: transparent; border: 0; outline: 0;
+  color: var(--text); font: inherit; font-weight: 600; font-size: 15px;
+  padding: 6px 0;
+  border-bottom: 1px solid transparent;
+}
+.edname:focus { border-bottom-color: var(--line-hi); }
+.edwas { font-size: 11.5px; color: var(--accent-hi); font-family: var(--mono); letter-spacing: 0.04em; margin-top: 2px; }
+.edctl { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.edctl .num { min-width: 18px; text-align: center; font-family: var(--mono); }
+.edicon {
+  width: 30px; height: 30px; flex-shrink: 0;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.edicon:disabled { opacity: 0.3; }
+.edicon.danger { color: #ff7d95; }
+.ednum {
+  width: 42px; height: 30px;
+  text-align: center;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); font-family: var(--mono); font-size: 14px;
+}
+.btn:disabled { opacity: 0.4; pointer-events: none; }
+
+/* ---------- cloud ---------- */
+.steps { margin: 0; padding-left: 20px; font-size: 13.5px; }
+.steps li { margin-bottom: 6px; }

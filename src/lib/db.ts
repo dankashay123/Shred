@@ -34,6 +34,7 @@ export interface Session {
   cardioDone: string[];
   round?: number; // program run-through (1 = first 6 weeks). Missing = 1.
   skipped?: boolean; // marked done without training
+  plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 
 export const roundOf = (s: Session) => s.round ?? 1;
@@ -92,6 +93,7 @@ export interface Settings {
   showSupps: boolean;
   foodSwaps: Record<string, string>; // "group:original item" -> replacement
   barWeight: number;
+  track: 'shred' | 'custom'; // which program the current round follows
 }
 
 export interface DayLog { type?: 'workout' | 'rest'; eaten: string[] }
@@ -111,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showSupps: false,
   foodSwaps: {},
   barWeight: 45,
+  track: 'shred',
 };
 
 export async function getSettings(): Promise<Settings> {
