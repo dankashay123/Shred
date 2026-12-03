@@ -96,6 +96,8 @@ export interface Settings {
   barWeight: number;
   track: 'shred' | 'custom'; // which program the current round follows
   gear: Gear; // your gym's plates, dumbbells and stacks
+  kcalAdjust: number; // calories added (or taken off) at weekly check-ins
+  goal: 'cut' | 'maintain'; // what check-ins steer toward
 }
 
 /** One extra food logged on a day. Macros are per serving; n = servings. */
@@ -120,6 +122,8 @@ export const DEFAULT_SETTINGS: Settings = {
   barWeight: 45,
   track: 'shred',
   gear: DEFAULT_GEAR,
+  kcalAdjust: 0,
+  goal: 'cut',
 };
 
 export async function getSettings(): Promise<Settings> {

@@ -7,6 +7,9 @@ import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
+import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
+import { isDue } from '../lib/checkin';
+import { useState } from 'react';
 
 interface Props {
   sessions: Session[];
@@ -33,6 +36,10 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === pos.plan);
   const anyFinished = sessions.some((s) => s.finishedAt);
   const cloud = useLiveQuery(() => getCloud(), []);
+  const checkins = useLiveQuery(() => getCheckIns(), []);
+  const body = useLiveQuery(() => db.body.toArray(), []);
+  const [ciOpen, setCiOpen] = useState(false);
+  const ciDue = !!checkins && !!body && !active && isDue(checkins, body);
   const lastSafe = Math.max(settings.lastBackupAt ?? 0, cloud?.lastAt ?? 0);
   const backupDue = anyFinished && (!lastSafe || Date.now() - lastSafe > 7 * 864e5);
   const lastDone = (w: number, i: number) =>
@@ -60,6 +67,13 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           <div>iOS hasn't confirmed permanent storage yet. Back up regularly in Settings to be safe.</div>
         </div>
       )}
+      {ciDue && (
+        <button className="banner checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setCiOpen(true)}>
+          <Icon name="scale" />
+          <div><b>Weekly check-in.</b> Weigh in, waist, photo, and see if your calories need a nudge. Two minutes.</div>
+        </button>
+      )}
+      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
       {backupDue && (
         <button className="banner warn" style={{ width: '100%', textAlign: 'left' }} onClick={() => void exportBackup()}>
           <Icon name="cloud" />

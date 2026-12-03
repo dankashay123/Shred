@@ -4,6 +4,7 @@ import { COMMON_FOODS, kcalOf, type Food } from '../data/foods';
 import { db, type FoodEntry } from '../lib/db';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
+import { ScanSheet } from './ScanSheet';
 
 const num = (v: string) => {
   const n = parseFloat(v.replace(',', '.'));
@@ -25,6 +26,7 @@ export function FoodSheet({ open, onClose, onAdd }: { open: boolean; onClose: ()
   const [custom, setCustom] = useState(false);
   const [form, setForm] = useState({ name: '', p: '', c: '', f: '', kcal: '' });
   const [keep, setKeep] = useState(true);
+  const [scan, setScan] = useState(false);
 
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -51,7 +53,10 @@ export function FoodSheet({ open, onClose, onAdd }: { open: boolean; onClose: ()
     <Sheet open={open} onClose={close} title="Add food">
       {!custom ? (
         <>
-          <input className="textin" placeholder="Search, e.g. rice" value={q} autoCorrect="off" onChange={(e) => { setQ(e.target.value); setPicked(null); }} />
+          <div className="row" style={{ gap: 8 }}>
+            <input className="textin" placeholder="Search, e.g. rice" value={q} autoCorrect="off" onChange={(e) => { setQ(e.target.value); setPicked(null); }} />
+            <button className="btn sm ghost scanbtn" aria-label="Scan barcode" onClick={() => setScan(true)}><Icon name="scan" size={20} /></button>
+          </div>
           <div className="foodlist">
             {list.map((f) => {
               const isOpen = picked === f.name;
@@ -111,6 +116,11 @@ export function FoodSheet({ open, onClose, onAdd }: { open: boolean; onClose: ()
           <button className="btn sm ghost" onClick={() => setCustom(false)}>Back to search</button>
         </div>
       )}
+      <ScanSheet open={scan} onClose={() => setScan(false)} onPick={(f, servings) => {
+        // Scanned products join your foods, so next time they're one tap (and work offline).
+        void saveFoods([f, ...saved.filter((s) => s.name !== f.name)]);
+        add(f, servings);
+      }} />
     </Sheet>
   );
 }

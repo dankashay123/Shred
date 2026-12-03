@@ -320,3 +320,64 @@ describe('gym equipment', () => {
     expect(stepLoad(120, 1, 'dumbbell', DEFAULT_GEAR, 45)).toBe(120);
   });
 });
+
+import { adjustTargets, isDue, verdictFor, weekOfBody } from './checkin';
+import { cleanCode, parseProduct } from './barcode';
+
+describe('weekly check-in', () => {
+  const D = 864e5, now = Date.UTC(2026, 11, 20);
+  const series = (perDay: number) => Array.from({ length: 12 }, (_, i) => ({ at: now - (11 - i) * D, weight: 200 + perDay * i }));
+  it('reads the weekly rate from the trend', () => {
+    const wk = weekOfBody(series(-0.25), now);
+    expect(wk.rate!).toBeGreaterThan(0.5);
+    expect(wk.change!).toBeLessThan(0);
+  });
+  it('suggests eating less when the scale stalls, more when losing too fast', () => {
+    expect(verdictFor(weekOfBody(series(0), now), 'cut', false, 0).suggest).toBe(-150);
+    expect(verdictFor(weekOfBody(series(0.1), now), 'cut', false, 0).suggest).toBe(-250);
+    expect(verdictFor(weekOfBody(series(-0.6), now), 'cut', false, 0).suggest).toBe(150);
+    expect(verdictFor(weekOfBody(series(-0.6), now), 'cut', true, 0).kind).toBe('water');
+    expect(verdictFor(weekOfBody(series(-0.25), now), 'cut', false, 0).kind).toBe('hold');
+  });
+  it('trusts a shrinking waist over a stalled scale', () => {
+    const b = [...series(0), { at: now - 8 * D, waist: 36 }, { at: now, waist: 35.5 }];
+    expect(verdictFor(weekOfBody(b, now), 'cut', false, 0).kind).toBe('recomp');
+  });
+  it('caps the total adjustment', () => {
+    expect(verdictFor(weekOfBody(series(0), now), 'cut', false, -550).suggest).toBe(-50);
+  });
+  it('needs a week of weigh-ins', () => {
+    expect(verdictFor(weekOfBody([{ at: now, weight: 200 }], now), 'cut', false, 0).kind).toBe('nodata');
+    expect(isDue([], [{ at: now - 3 * D, weight: 200 }], now)).toBe(false);
+    expect(isDue([], [{ at: now - 7 * D, weight: 200 }], now)).toBe(true);
+  });
+  it('moves carbs and fat, never protein', () => {
+    const t = adjustTargets({ p: 200, c: 200, f: 60, kcal: 2140 }, -150);
+    expect(t.p).toBe(200);
+    expect(t.c).toBeLessThan(200);
+    expect(t.f).toBeLessThan(60);
+    expect(Math.abs(t.kcal - 1990)).toBeLessThan(10);
+  });
+});
+
+describe('barcodes', () => {
+  it('cleans codes', () => {
+    expect(cleanCode(' 0 12345 67890 5 ')).toBe('012345678905');
+    expect(cleanCode('123')).toBeNull();
+  });
+  it('reads per-serving and per-100g facts', () => {
+    const s = parseProduct('1', { brands: 'Quest, Inc', product_name: 'Protein Bar', serving_size: '60 g', serving_quantity: 60,
+      nutriments: { proteins_100g: 35, carbohydrates_100g: 36.7, fat_100g: 13.3, 'energy-kcal_100g': 333, proteins_serving: 21, carbohydrates_serving: 22, fat_serving: 8, 'energy-kcal_serving': 200 } })!;
+    expect(s.name).toBe('Quest Protein Bar');
+    expect(s.serving).toMatchObject({ p: 21, c: 22, f: 8, kcal: 200, label: '60 g' });
+    expect(s.per100).toMatchObject({ p: 35, label: '100 g' });
+  });
+  it('works out a serving from per-100g values', () => {
+    const s = parseProduct('2', { product_name: 'Oats', serving_quantity: '40', nutriments: { proteins_100g: 13, carbohydrates_100g: 68, fat_100g: 7, energy_100g: 1590 } })!;
+    expect(s.serving).toMatchObject({ p: 5.2, c: 27.2, f: 2.8, kcal: 152 });
+    expect(s.per100!.kcal).toBe(380);
+  });
+  it('gives up without nutrition facts', () => {
+    expect(parseProduct('3', { product_name: 'Mystery' })).toBeNull();
+  });
+});

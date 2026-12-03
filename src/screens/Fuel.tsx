@@ -10,6 +10,8 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { FoodSheet, macroLine } from '../components/FoodSheet';
 import { PLAN_ITEM_MACROS, sumMacros } from '../data/foods';
+import { adjustTargets } from '../lib/checkin';
+import { kcalText } from '../components/CheckInSheet';
 
 const ROMAN = ['', 'I', 'II', 'III'];
 const PHASE_WEEKS = ['', 'Week 1', 'Weeks 2–3', 'Weeks 4–6'];
@@ -33,7 +35,7 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
   const saveLog = (patch: Partial<DayLog>) => db.kv.put({ key: `day:${date}`, value: { ...log, ...patch } });
 
   const bw = settings.bodyweight;
-  const t = bw ? targets(bw, phase, day) : null;
+  const t = bw ? adjustTargets(targets(bw, phase, day), settings.kcalAdjust) : null;
   const meals = mealPlan(phase, day).filter((m) => settings.showSupps || !m.supp);
   const eaten = new Set(log.eaten);
   const doneCount = meals.filter((m) => eaten.has(m.key)).length;
@@ -120,6 +122,9 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
             <span className="muted" style={{ fontSize: 14 }}>{doneCount}/{meals.length} {settings.showSupps ? 'items' : 'meals'} done</span>
           </div>
           <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${(doneCount / Math.max(1, meals.length)) * 100}%` }} /></div>
+          {settings.kcalAdjust !== 0 && (
+            <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>Includes {kcalText(settings.kcalAdjust)} a day from your weekly check-ins (carbs and fat; protein unchanged).</div>
+          )}
         </div>
       )}
 

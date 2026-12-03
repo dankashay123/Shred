@@ -870,3 +870,41 @@ textarea.textin { font-family: var(--body); }
 .macroform .eyebrow { font-size: 9.5px; }
 .macroform input { width: 100%; height: 44px; text-align: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-family: var(--mono); font-size: 16px; }
 .macros .l .goal { color: var(--text-dim, inherit); opacity: 0.7; font-family: var(--mono); letter-spacing: 0; }
+
+/* ---------- weekly check-in ---------- */
+.banner.checkin { border-color: var(--line-hi); background: linear-gradient(135deg, rgba(167,139,250,0.14), rgba(167,139,250,0.04)); }
+.banner.checkin svg { color: var(--accent-hi); flex: none; width: 22px; height: 22px; }
+.ciform { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ciform label { display: flex; flex-direction: column; gap: 6px; }
+.btn.has { color: var(--accent-hi); border-color: var(--line-hi); }
+.cistats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cistats > div { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.cistats .v { font-family: var(--display); font-size: 22px; margin-top: 6px; white-space: nowrap; }
+.cistats .v small { font-size: 11px; margin-left: 3px; color: var(--muted); font-family: var(--mono); }
+.verdict { padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line-hi); background: rgba(167,139,250,0.08); }
+.verdict b { font-size: 16px; }
+.verdict p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.verdict.slow, .verdict.gaining, .verdict.fast { border-color: rgba(255,138,101,0.35); background: rgba(255,138,101,0.07); }
+.verdict.nodata { border-color: var(--line); background: var(--surface); }
+.cirow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; }
+.cirow + .cirow { border-top: 1px solid var(--line); }
+.cirow .nm { display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; font-weight: 600; }
+.cirow .faint { font-family: var(--mono); font-size: 11.5px; font-weight: 400; }
+
+/* ---------- photo lock ---------- */
+.lockedphotos { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; }
+.lockedphotos > span:last-child { display: flex; flex-direction: column; gap: 3px; font-size: 14.5px; }
+.lockedphotos .muted { font-size: 13px; }
+.lockicon { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; border: 1px solid var(--line-hi); color: var(--accent-hi); background: rgba(167,139,250,0.08); box-shadow: 0 0 22px -8px var(--glow); }
+.passin { letter-spacing: 0.2em; }
+.passin::placeholder { letter-spacing: 0; }
+
+/* ---------- barcode scan ---------- */
+.scanbtn { width: 52px !important; flex: none; padding: 0 !important; }
+.scanbox { position: relative; aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scanframe { position: absolute; inset: 28% 10%; border: 2px solid var(--accent-hi); border-radius: 14px; box-shadow: 0 0 0 999px rgba(2,2,3,0.45), 0 0 24px var(--glow); }
+.scanframe i { position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: var(--drop); box-shadow: 0 0 10px var(--drop-glow); animation: scanline 1.6s ease-in-out infinite alternate; }
+@keyframes scanline { from { transform: translateY(-38px); } to { transform: translateY(38px); } }
+.scanerr { position: absolute; inset: auto 12px 12px; padding: 10px 12px; border-radius: 12px; background: rgba(2,2,3,0.85); font-size: 13px; line-height: 1.4; color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .scanframe i { animation: none; } }

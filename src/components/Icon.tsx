@@ -27,6 +27,9 @@ const P: Record<string, string> = {
   info: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 16v-5M12 8h.01',
   undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
   trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3',
+  lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 017 0V11M12 15v2',
+  scan: 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 9v6M10 9v6M13 9v6M16 9v6',
+  scale: 'M5 4h14l1 16H4L5 4zM9 9a3 3 0 016 0M12 9l1.5-2',
 };
 
 export function Icon({ name, size = 22, stroke = 2.2 }: { name: keyof typeof P | string; size?: number; stroke?: number }) {
