@@ -24,7 +24,23 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
             <button key={d} className={settings.restSeconds === d ? 'on' : ''} onClick={() => saveSettings({ restSeconds: d })}>{dur(d)}</button>
           ))}
         </div>
-        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Starts by itself after each set. Add 15 s or skip it any time. 60–90 s suits most sets; go longer on heavy compound lifts.</p>
+        <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>Starts by itself after each set. Change it by 15 s or skip it any time.</p>
+      </div>
+
+      <div className="card">
+        <div className="spread">
+          <div>
+            <div style={{ fontWeight: 600 }}>Rest by lift</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2, lineHeight: 1.45 }}>Heavy squats, deadlifts, presses and rows get 2–3 min. Curls, raises and other isolation moves get 60 s. Everything else uses the time above.</div>
+          </div>
+          <button className={`toggle ${settings.smartRest ? 'on' : ''}`} aria-label="Rest by lift" onClick={() => saveSettings({ smartRest: !settings.smartRest })} />
+        </div>
+        {Object.keys(settings.restByLift).length > 0 && (
+          <div className="spread" style={{ marginTop: 12, fontSize: 13 }}>
+            <span className="muted">Your own rest saved for {Object.keys(settings.restByLift).length} lift{Object.keys(settings.restByLift).length === 1 ? '' : 's'} (from −/+ 15 s)</span>
+            <button className="linkbtn" style={{ fontSize: 13 }} onClick={() => saveSettings({ restByLift: {} })}>Reset</button>
+          </div>
+        )}
       </div>
 
       <div className="card spread">
