@@ -6,6 +6,7 @@ import { weightTrend } from '../lib/stats';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { addPhoto, photoLabel } from '../lib/photos';
+import { PhotoCompare } from '../components/PhotoCompare';
 import { LockButton, LockedPhotos, usePhotoLock } from '../components/PhotoLock';
 import { usePhotosOpen } from '../lib/lock';
 import { CheckInSheet, getCheckIns, kcalText } from '../components/CheckInSheet';
@@ -284,27 +285,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
       </Sheet>
 
       <Sheet open={!!compare && photosOpen} onClose={() => setCompare(null)} title="Compare">
-        {compare && (() => {
-          const pick = (side: 0 | 1, id: number) => setCompare(side === 0 ? [id, compare[1]] : [compare[0], id]);
-          return (
-            <>
-              <div className="compare">
-                {compare.map((id, side) => {
-                  const p = photos.find((x) => x.id === id)!;
-                  return (
-                    <div key={side}>
-                      <img src={urls.get(id)} alt="" />
-                      <select className="textin" value={id} onChange={(e) => pick(side as 0 | 1, Number(e.target.value))}>
-                        {photos.map((x) => <option key={x.id} value={x.id}>{x.label} · {fmtDate(x.at)}</option>)}
-                      </select>
-                      <div className="eyebrow" style={{ textAlign: 'center', marginTop: 6 }}>{p.label}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          );
-        })()}
+        {compare && <PhotoCompare photos={photos} body={entries} urls={urls} initial={compare} />}
       </Sheet>
     </div>
   );
