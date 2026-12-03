@@ -10,7 +10,12 @@ import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
 import { ToolsSheet } from '../components/ToolsSheet';
+import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
+import { defaultReviewWeek } from '../lib/review';
+import { weekStart } from '../lib/abs';
 import { useState } from 'react';
+import { abPosition, type AbSession } from '../lib/abs';
+import { AB_PER_WEEK, AB_QUIPS, AB_TOTAL, AB_WORKOUTS, AB_EXERCISES, circuitTime } from '../data/abs';
 
 interface Props {
   sessions: Session[];
@@ -21,12 +26,14 @@ interface Props {
   onResume: () => void;
   onGo: (tab: Tab) => void;
   onReport: (round: number) => void;
+  abs: AbSession[];
+  onAbs: () => void;
 }
 
 const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-export function Home({ sessions, active, settings, persisted, onStart, onResume, onGo, onReport }: Props) {
+export function Home({ sessions, active, settings, persisted, onStart, onResume, onGo, onReport, abs, onAbs }: Props) {
   const round = settings.round;
   const pos = position(sessions, round, settings.track);
   const isCustom = pos.plan === 'custom';
@@ -41,6 +48,10 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const body = useLiveQuery(() => db.body.toArray(), []);
   const [ciOpen, setCiOpen] = useState(false);
   const [tools, setTools] = useState(false);
+  const [review, setReview] = useState(false);
+  const seen = useLiveQuery(() => getReviewSeen(), []);
+  const rvWeek = defaultReviewWeek();
+  const rvDue = seen !== undefined && seen < rvWeek && rvWeek < weekStart(Date.now()) && anyFinished && !active;
   const ciDue = !!checkins && !!body && !active && isDue(checkins, body);
   const lastSafe = Math.max(settings.lastBackupAt ?? 0, cloud?.lastAt ?? 0);
   const backupDue = anyFinished && (!lastSafe || Date.now() - lastSafe > 7 * 864e5);
@@ -73,6 +84,13 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           <div>iOS hasn't confirmed permanent storage yet. Back up regularly in Settings to be safe.</div>
         </div>
       )}
+      {rvDue && (
+        <button className="banner checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setReview(true)}>
+          <Icon name="chart" />
+          <div><b>Your week in review is ready.</b> Workouts, abs, strength, protein and weight, vs the week before.</div>
+        </button>
+      )}
+      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
       {ciDue && (
         <button className="banner checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setCiOpen(true)}>
           <Icon name="scale" />
@@ -195,14 +213,39 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
       </div>
       </>}
 
-      <div className="card" style={{ marginTop: 24 }}>
-        <div className="row" style={{ marginBottom: 6 }}>
-          <span className="chip cardio"><Icon name="flame" size={14} /> Cardio acceleration</span>
-        </div>
-        <div className="prose">
-          No resting between sets. After each set you do {settings.cardioSeconds} s of cardio, and the timer starts on its own when you log the set.
-        </div>
+      <div className="h2">Extra credit</div>
+      <AbsCard abs={abs} onAbs={onAbs} disabled={!!active} />
+    </div>
+  );
+}
+
+/** "Abs extra credit": the at-home ab program, separate from the main workouts. */
+function AbsCard({ abs, onAbs, disabled }: { abs: AbSession[]; onAbs: () => void; disabled: boolean }) {
+  const p = abPosition(abs);
+  const w = AB_WORKOUTS[p.active?.kind ?? p.kind];
+  const circuit = w.kind === 2;
+  const work = p.active?.work ?? p.work;
+  const mins = circuit ? Math.round((AB_EXERCISES.reduce((a, e) => a + circuitTime(work, e.id), 0) * 3 + 240) / 60) : 15;
+  const weekDone = p.thisWeek >= AB_PER_WEEK;
+  return (
+    <div className="hero abscard">
+      <div className="stripes" />
+      <div className="spread">
+        <div className="eyebrow abs-c">Abs extra credit · {p.number}/{AB_TOTAL}{p.run > 1 ? ` · run ${p.run}` : ''}</div>
+        <span className={`chip ${weekDone ? 'abs-on' : ''}`}>This week {p.thisWeek}/{AB_PER_WEEK}</span>
       </div>
+      <div className="title">{w.title}</div>
+      <div className="muted" style={{ fontSize: 13.5, marginTop: 6 }}>{AB_QUIPS[p.done % AB_QUIPS.length]}</div>
+      <div className="meta">
+        <span className="chip abs-chip">{circuit ? `3 rounds · ${work} s each` : '5 moves · 3 sets'}</span>
+        <span className="chip">~{mins} min</span>
+        <span className="chip">At home · week {p.week}/8</span>
+      </div>
+      <div className="abprog">{Array.from({ length: AB_TOTAL }, (_, i) => <i key={i} className={i < p.number - 1 ? 'done' : i === p.number - 1 ? 'cur' : ''} />)}</div>
+      <button className="btn big abs-btn" disabled={disabled} onClick={onAbs}>
+        {p.active ? 'Resume extra credit' : weekDone ? 'Bonus round anyway' : 'Start extra credit'}
+      </button>
+      {disabled && <div className="faint" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 8 }}>Finish the main workout first.</div>}
     </div>
   );
 }

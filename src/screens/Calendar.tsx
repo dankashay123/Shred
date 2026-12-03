@@ -1,3 +1,5 @@
+import { abStats, type AbSession } from '../lib/abs';
+import { AB_WORKOUTS } from '../data/abs';
 import { useState } from 'react';
 import { PROGRAM } from '../data/program';
 import { shortLabelFor, workoutFor } from '../lib/plan';
@@ -8,7 +10,7 @@ import { Icon } from '../components/Icon';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function Calendar({ sessions, round, track }: { sessions: Session[]; round: number; track: 'shred' | 'custom' }) {
+export function Calendar({ sessions, round, track, abs = [] }: { sessions: Session[]; round: number; track: 'shred' | 'custom'; abs?: AbSession[] }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [picked, setPicked] = useState<number | null>(null);
   const done = sessions.filter((s) => s.finishedAt);
@@ -23,13 +25,18 @@ export function Calendar({ sessions, round, track }: { sessions: Session[]; roun
     byDay.set(d, [...(byDay.get(d) ?? []), s]);
   }
 
+  const abDay = new Map<number, AbSession[]>();
+  for (const a of abs.filter((x) => x.finishedAt)) { const d = dayStart(a.startedAt); abDay.set(d, [...(abDay.get(d) ?? []), a]); }
+
   const y = month.getFullYear(), m = month.getMonth();
   const daysIn = new Date(y, m + 1, 0).getDate();
   const lead = new Date(y, m, 1).getDay();
   const todayStart = dayStart(Date.now());
   const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: daysIn }, (_, i) => new Date(y, m, i + 1).getTime())];
   const monthCount = cells.filter((c) => c && byDay.get(c)?.some((s) => !s.skipped)).length;
+  const monthAbs = cells.filter((c) => c && abDay.has(c)).reduce<number>((n, c) => n + abDay.get(c!)!.length, 0);
   const pickedSessions = picked ? byDay.get(picked) ?? [] : [];
+  const pickedAbs = picked ? abDay.get(picked) ?? [] : [];
 
   return (
     <div>
@@ -48,7 +55,7 @@ export function Calendar({ sessions, round, track }: { sessions: Session[]; roun
           </button>
           <div style={{ textAlign: 'center' }}>
             <div className="display" style={{ fontSize: 15 }}>{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div>
-            <div className="eyebrow" style={{ marginTop: 4 }}>{monthCount} training {monthCount === 1 ? 'day' : 'days'}</div>
+            <div className="eyebrow" style={{ marginTop: 4 }}>{monthCount} training {monthCount === 1 ? 'day' : 'days'}{monthAbs ? <span className="abs-c"> · {monthAbs} abs ●</span> : null}</div>
           </div>
           <button className="iconbtn" aria-label="Next month" onClick={() => { setMonth(new Date(y, m + 1, 1)); setPicked(null); }}>
             <Icon name="chevron" size={18} />
@@ -61,16 +68,25 @@ export function Calendar({ sessions, round, track }: { sessions: Session[]; roun
             const list = byDay.get(c) ?? [];
             const trained = list.some((s) => !s.skipped);
             const skipped = !trained && list.length > 0;
+            const ab = abDay.has(c);
             return (
-              <button key={i} className={`day ${trained ? 'trained' : ''} ${skipped ? 'skipped' : ''} ${c === todayStart ? 'today' : ''} ${picked === c ? 'picked' : ''}`}
-                onClick={() => setPicked(list.length ? c : null)}>
+              <button key={i} className={`day ${trained ? 'trained' : ''} ${skipped ? 'skipped' : ''} ${ab ? 'abday' : ''} ${c === todayStart ? 'today' : ''} ${picked === c ? 'picked' : ''}`}
+                onClick={() => setPicked(list.length || ab ? c : null)}>
                 {new Date(c).getDate()}
               </button>
             );
           })}
         </div>
-        {pickedSessions.length > 0 && (
+        {(pickedSessions.length > 0 || pickedAbs.length > 0) && (
           <div style={{ marginTop: 12 }}>
+            {pickedAbs.map((a) => (
+              <div key={a.id} className="exrow" style={{ cursor: 'default' }}>
+                <span className="nm" style={{ fontSize: 14 }}>
+                  <span className="abs-c">Abs extra credit</span> · {AB_WORKOUTS[a.kind].title}
+                  <div className="faint" style={{ fontSize: 12.5 }}>{abStats(a).minutes} min · {a.kind === 2 ? `${a.rounds ?? 0} rounds` : `${a.sets.length} sets`}</div>
+                </span>
+              </div>
+            ))}
             {pickedSessions.map((s) => (
               <div key={s.id} className="exrow" style={{ cursor: 'default' }}>
                 <span className="nm" style={{ fontSize: 14 }}>

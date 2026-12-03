@@ -1,3 +1,5 @@
+import { useAbs } from '../lib/abs';
+import { AB_PER_WEEK, AB_TOTAL } from '../data/abs';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Session } from '../lib/db';
@@ -18,6 +20,7 @@ import { usePhotosOpen } from '../lib/lock';
 
 export function Report({ round, sessions, current, onClose }: { round: number; sessions: Session[]; current: boolean; onClose: () => void }) {
   const body = useLiveQuery(() => db.body.toArray(), []);
+  const abs = useAbs();
   const photos = useLiveQuery(() => db.photos.toArray(), []);
   const r = useMemo(() => (body && photos ? buildReport(round, sessions, body, photos) : null), [round, sessions, body, photos]);
   const urls = useMemo(() => (r?.photos ? { b: URL.createObjectURL(r.photos.before.blob), a: URL.createObjectURL(r.photos.after.blob) } : null), [r?.photos]);
@@ -29,6 +32,7 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
 
   if (!body || !photos) return null;
   const complete = !!r && !current;
+  const absIn = r ? (abs ?? []).filter((a) => a.finishedAt && a.startedAt >= r.start - 864e5 && a.startedAt <= (current ? Date.now() : r.end + 864e5)).length : 0;
   const plannedDone = r?.planned && r.trained >= r.planned;
 
   return (
@@ -54,6 +58,7 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
               <div className="stat"><div className="eyebrow">Cardio</div><div className="v">{r.cardioMin.toLocaleString()}<small>min</small></div></div>
               <div className="stat"><div className="eyebrow">Volume</div><div className="v">{fmtVol(r.volume)}<small>lb</small></div></div>
               <div className="stat"><div className="eyebrow">Sets</div><div className="v">{r.sets.toLocaleString()}</div></div>
+              <div className="stat"><div className="eyebrow abs-c">Abs extra credit</div><div className="v">{absIn}<small>/{Math.min(AB_TOTAL, Math.round((r.days / 7) * AB_PER_WEEK))}</small></div></div>
               <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{(r.trainMin / 60).toFixed(1)}<small>h</small></div></div>
             </div>
             {r.skipped > 0 && <p className="faint" style={{ fontSize: 12.5, margin: '8px 2px 0' }}>{r.skipped} skipped {r.skipped === 1 ? 'workout' : 'workouts'} not counted.</p>}

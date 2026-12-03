@@ -50,7 +50,7 @@ const NAME_RULES: [RegExp, Group[], Group[]][] = [
   [/dip/, ['chest', 'triceps'], ['shoulders']],
   [/fly|flye|crossover|pec deck/, ['chest'], []],
   [/bench|chest press|push.?up|press/, ['chest'], ['triceps', 'shoulders']],
-  [/crunch|plank|leg raise|sit.?up|ab |abs|oblique|wood.?chop|twist|rollout/, ['abs'], []],
+  [/crunch|plank|leg raise|sit.?up|ab |abs|oblique|wood.?chop|twist|rollout|mountain climber/, ['abs'], []],
 ];
 
 export interface Targets { primary: Group[]; secondary: Group[] }
