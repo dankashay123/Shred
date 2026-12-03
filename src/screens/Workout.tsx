@@ -3,7 +3,7 @@ import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
 import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
 import { paceOf, usualMinutes } from '../lib/pace';
-import { fmtDur, setSeconds } from '../lib/weekcheck';
+import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
@@ -293,63 +293,6 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const pace = elapsedSec < 6 * 3600 ? paceOf(usual, elapsedSec / 60, session.sets.length, totalSets) : null;
 
   // ---------- render: timers ----------
-  if (session.timer && session.timer.kind !== 'pause') { // rest (older saved timers too)
-    const t = session.timer;
-    const nextEx = exercises[session.cursor];
-    const nextSet = setsFor(nextEx).length + 1;
-    const last = session.sets[session.sets.length - 1];
-    const key = t.kind === 'rest' ? t.key : undefined;
-    /** Change this rest by `d` seconds, and remember it for this lift next time. */
-    const adjust = (d: number) => {
-      const total = Math.max(15, t.total + d);
-      const endsAt = t.endsAt + (total - t.total) * 1000;
-      void update({ timer: { ...t, endsAt, total } });
-      if (key) void saveSettings({ restByLift: { ...settings.restByLift, [key]: total } });
-    };
-    const sameLift = last && isExercise(last, perfKey);
-    const showSame = sameLift && (weight !== last.weight || reps !== last.reps);
-    const own = key ? settings.restByLift[key] : undefined;
-    return (
-      <div className="takeover rest">
-        <div className="lab">Rest</div>
-        <div className="what">{last ? <>Nice set.<br /><span style={{ opacity: 0.6 }}>{last.weight || 'BW'} × {last.reps}</span></> : 'Breathe.'}</div>
-        <div className="center">
-          <Ring fraction={Math.max(0, remaining) / t.total}>
-            <div>
-              <div className={`clock ${remaining <= 3.5 ? 'pulse' : ''}`}>{formatClock(Math.max(0, remaining))}</div>
-              <div className="lab" style={{ marginTop: 6 }}>{formatClock(t.total)} · {t.kind === 'rest' ? t.why : 'rest'}</div>
-            </div>
-          </Ring>
-        </div>
-        <div className="actions">
-          <button className="tbtn" aria-label="15 seconds less" onClick={() => adjust(-15)}>− 15 s</button>
-          <button className="tbtn" aria-label="15 seconds more" onClick={() => adjust(15)}><Icon name="plus" size={20} /> 15 s</button>
-          <button className="tbtn" onClick={() => { finishing.current = t.endsAt; void endTimer(); }}>
-            <Icon name="skip" size={18} /> Skip
-          </button>
-        </div>
-        {own != null && t.kind === 'rest' && (
-          <div className="restnote">
-            {t.label} rests {formatClock(own)} from now on.
-            <button className="linkbtn" onClick={() => { const r = { ...settings.restByLift }; delete r[key!]; void saveSettings({ restByLift: r }); }}>Use default</button>
-          </div>
-        )}
-        <div className="nextset">
-          <div>
-            <div className="lab">Up next · Set {nextSet} · {fmtRange(nextEx.reps)}</div>
-            <b>{nameOf(nextEx)}</b>
-            <div className="ready">Ready: {weight || 'BW'} × {reps}</div>
-            {note && <div className="restnotecard">Note: {note}</div>}
-          </div>
-          {showSame && <button className="tbtn same" onClick={() => { setWeight(last.weight); setReps(last.reps); }}>Same again<small>{last.weight || 'BW'} × {last.reps}</small></button>}
-        </div>
-        <button className="linkbtn" style={{ alignSelf: 'center', marginTop: 4 }} onClick={restartSet}>
-          <Icon name="undo" size={14} /> Restart set · redo {last?.name ?? 'last set'}
-        </button>
-      </div>
-    );
-  }
-
   if (session.timer?.kind === 'pause') {
     const t = session.timer;
     return (
@@ -384,6 +327,50 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         next={nextLoad}
         step={step}
       />
+    );
+  }
+
+  // ---------- rest bar (sits above the Log set button) ----------
+  const restT = session.timer ?? null; // the pause timer returned above; older saved timers show as rest too
+  let restBar: JSX.Element | null = null;
+  if (restT) {
+    const t = restT;
+    const last = session.sets[session.sets.length - 1];
+    const key = t.kind === 'rest' ? t.key : undefined;
+    /** Change this rest by `d` seconds, and remember it for this lift next time. */
+    const adjust = (d: number) => {
+      const total = Math.max(15, t.total + d);
+      const endsAt = t.endsAt + (total - t.total) * 1000;
+      void update({ timer: { ...t, endsAt, total } });
+      if (key) void saveSettings({ restByLift: { ...settings.restByLift, [key]: total } });
+    };
+    const showSame = last && isExercise(last, perfKey) && (weight !== last.weight || reps !== last.reps);
+    const own = key ? settings.restByLift[key] : undefined;
+    const left = Math.max(0, remaining);
+    restBar = (
+      <div className={`restbar ${left <= 3.5 ? 'ending' : ''}`}>
+        <div className="fill" style={{ width: `${(1 - left / t.total) * 100}%` }} />
+        <div className="rb-main">
+          <div className="rb-clock">
+            <span className="eyebrow">Rest</span>
+            <b className={left <= 3.5 ? 'pulse' : ''}>{formatClock(left)}</b>
+            <span className="faint">of {formatClock(t.total)}{t.kind === 'rest' && t.why ? ` · ${t.why}` : ''}</span>
+          </div>
+          <div className="rb-btns">
+            <button aria-label="15 seconds less" onClick={() => adjust(-15)}>−15</button>
+            <button aria-label="15 seconds more" onClick={() => adjust(15)}>+15</button>
+            <button aria-label="Skip rest" onClick={() => { finishing.current = t.endsAt; void endTimer(); }}><Icon name="skip" size={16} /></button>
+          </div>
+        </div>
+        {(showSame || own != null) && (
+          <div className="rb-extra">
+            {showSame && <button className="chip accent" onClick={() => { setWeight(last.weight); setReps(last.reps); }}>Same again · {last.weight || 'BW'} × {last.reps}</button>}
+            {own != null && t.kind === 'rest' && (
+              <span className="faint">Saved for this lift · <button className="linkbtn" style={{ fontSize: 11 }} onClick={() => { const r = { ...settings.restByLift }; delete r[key!]; void saveSettings({ restByLift: r }); }}>Default</button></span>
+            )}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -444,7 +431,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                 ))}
               </div>
               {!exDone && session.setStartedAt && now - session.setStartedAt < 600000 && (
-                <div className="setclock">Set clock {formatClock((now - session.setStartedAt) / 1000)}</div>
+                <div className="setclock">Set clock {formatClock((now - session.setStartedAt) / 1000)}{(() => { const tt = tutTarget(ex.reps, reps); return tt ? <span className="tut"> · aim {tt[0]}–{tt[1]}s</span> : null; })()}</div>
               )}
             </div>
           </div>
@@ -544,7 +531,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                     <span className="v">
                       {fmtSet(s)}{s.stages?.length ? ` → ${s.stages.map((x) => x.reps).join(' → ')}` : ''}
                       {s.rir != null && !s.stages?.length && <span className="faint" style={{ fontWeight: 400 }}> · {effortLabel(s.rir)}</span>}
-                      {s.dur != null && <span className="faint" style={{ fontWeight: 400 }}> · {fmtDur(s.dur)}</span>}
+                      {s.dur != null && (rushed(ex.reps, s.reps, s.dur)
+                        ? <span style={{ fontWeight: 400, color: 'var(--gold)' }}> · {fmtDur(s.dur)} · rushed</span>
+                        : <span className="faint" style={{ fontWeight: 400 }}> · {fmtDur(s.dur)}</span>)}
                     </span>
                     {won ? <span className="won" title="Beat last time"><Icon name="arrowup" size={14} /> Beat</span> : <Icon name="check" size={18} />}
                   </button>
@@ -561,6 +550,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
       )}
 
       <div className="wk-foot">
+        {restBar}
         {allDone ? (
           <button className="btn big" onClick={finishWorkout}>Finish workout</button>
         ) : exDone ? (
@@ -649,7 +639,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         </p>
         {swapInfo && swapInfo.options.length > 0 && (
           <div className="altlist">
-            {swapInfo.options.map((o) => {
+            {[...swapInfo.options].sort((a, b) => Number(settings.favSwaps.includes(b.name)) - Number(settings.favSwaps.includes(a.name))).map((o) => {
               const own = suggestWeight(history, o.id, ex.reps, id);
               const ownW = own ? snapLoad(own.weight, equipFor(o.name), gear, bar) : null;
               const est = ownW ?? estimateFor(o.name);
@@ -658,7 +648,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
               return (
                 <div key={o.id} className={`alt ${isCur ? 'cur' : ''} ${open ? 'open' : ''}`}>
                   <button className="althead" onClick={() => setAltOpen(open ? null : o.id)}>
-                    <span className="nm">{o.name}{isBackup(o.name) && <span className="chip accent" style={{ marginLeft: 6, padding: '2px 7px', fontSize: 9.5 }}>Backup</span>}<span className="faint">{o.muscles}</span></span>
+                    <span className="nm">{settings.favSwaps.includes(o.name) && <span className="favstar" aria-label="Favorite">★ </span>}{o.name}{isBackup(o.name) && <span className="chip accent" style={{ marginLeft: 6, padding: '2px 7px', fontSize: 9.5 }}>Backup</span>}<span className="faint">{o.muscles}</span></span>
                     <span className="w num">{est ? `${ownW ? '' : '≈'}${est} lb` : o.ratio == null ? 'BW' : ''}</span>
                   </button>
                   {open && (
@@ -671,6 +661,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
                         <button className="btn sm" onClick={() => { swapToday(o.name); setSheet(null); }}>{isCur ? 'Using today' : 'Use today'}</button>
                         <button className="btn sm ghost" onClick={() => void makePermanent(o.name)}>From now on</button>
                       </div>
+                      <button className="linkbtn" style={{ marginTop: 10, marginRight: 14 }} onClick={() => void saveSettings({ favSwaps: settings.favSwaps.includes(o.name) ? settings.favSwaps.filter((n) => n !== o.name) : [...settings.favSwaps, o.name] })}>
+                        {settings.favSwaps.includes(o.name) ? '★ Favorite · remove' : '☆ Favorite'}
+                      </button>
                       <button className="linkbtn" style={{ marginTop: 10 }} onClick={() => void toggleBackup(o.name)}>
                         <Icon name={isBackup(o.name) ? 'check' : 'plus'} size={13} /> {isBackup(o.name) ? 'Backup for ' + ex.name + ' · remove' : 'Save as a backup for ' + ex.name}
                       </button>

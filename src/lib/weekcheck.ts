@@ -43,3 +43,12 @@ export function setSeconds(startedAt: number | undefined, at: number): number | 
   return s >= 5 && s <= 600 ? s : undefined;
 }
 export const fmtDur = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+
+/** Time-under-tension target for high-rep sets: about 3–4 s a rep. Null below 12 reps. */
+export function tutTarget(range: [number, number], reps: number): [number, number] | null {
+  if (range[1] < 12 || reps <= 0) return null;
+  const r5 = (n: number) => Math.round(n / 5) * 5;
+  return [r5(reps * 3), r5(reps * 4)];
+}
+/** A high-rep set done at under 2 s a rep. */
+export const rushed = (range: [number, number], reps: number, dur?: number) => range[1] >= 12 && dur != null && reps > 0 && dur < reps * 2;

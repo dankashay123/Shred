@@ -611,3 +611,14 @@ describe('weekly muscle check and set timer', () => {
     expect(fmtDur(75)).toBe('1:15');
   });
 });
+
+import { tutTarget, rushed } from './weekcheck';
+describe('time under tension', () => {
+  it('targets 3–4 s a rep on high-rep sets only', () => {
+    expect(tutTarget([9, 11], 10)).toBeNull();
+    expect(tutTarget([12, 15], 14)).toEqual([40, 55]);
+    expect(rushed([12, 15], 14, 20)).toBe(true);
+    expect(rushed([12, 15], 14, 45)).toBe(false);
+    expect(rushed([6, 8], 8, 5)).toBe(false);
+  });
+});
