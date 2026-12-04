@@ -27,6 +27,13 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 
 export default function App() {
+  // Starfield parallax: the background drifts a little as you scroll.
+  useEffect(() => {
+    let raf = 0;
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => document.documentElement.style.setProperty('--sy', String(Math.min(2000, window.scrollY)))); };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => { window.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+  }, []);
   const sessions = useLiveQuery(() => db.sessions.toArray(), []);
   const settings = useLiveQuery(() => getSettings(), []);
   const plan = useLiveQuery(async () => ((await db.kv.get('plan'))?.value as PlanState | undefined) ?? null, []);
@@ -137,7 +144,8 @@ export default function App() {
         {tab === 'progress' && <Progress sessions={sessions} settings={settings} canReopen={!active} onReopen={reopen} onReport={setReportRound} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>
-      <nav className="tabbar">
+      <nav className="tabbar" style={{ ['--i' as string]: String(Math.max(0, TABS.findIndex((t) => t.id === tab))) }}>
+        <span className="tabpill" aria-hidden="true" />
         {TABS.map((t) => (
           <button key={t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => { setTab(t.id); window.scrollTo(0, 0); }}>
             <Icon name={t.icon} size={24} />

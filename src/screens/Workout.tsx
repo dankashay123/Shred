@@ -9,8 +9,8 @@ import { LIGHTER, READY_ROWS, deloadSets, isDeloadWeek, isRoughDay, type Level, 
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
-import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
-import { cue, keepAwake, unlockAudio } from '../lib/feedback';
+import { beatTarget, beats, capacity, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
+import { cue, haptic, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
 import { PlateChips } from '../components/ToolsSheet';
 import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
@@ -155,6 +155,10 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const lastCue = useRef<number | null>(null);
   const [late, setLate] = useState<{ by: number; at: number } | null>(null);
   const finishing = useRef<number | null>(null);
+  const [pr, setPr] = useState<{ at: number; text: string } | null>(null);
+  const [restFlash, setRestFlash] = useState(0);
+  useEffect(() => { if (!pr) return; const h = setTimeout(() => setPr(null), 2200); return () => clearTimeout(h); }, [pr]);
+  useEffect(() => { if (!restFlash) return; const h = setTimeout(() => setRestFlash(0), 1200); return () => clearTimeout(h); }, [restFlash]);
 
   useEffect(() => {
     const t = session.timer;
@@ -168,6 +172,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
       finishing.current = t.endsAt;
       lastCue.current = null;
       if (settings.sound) cue.go();
+      if (remaining > -2) setRestFlash(Date.now());
       // Came back after the rest ran out (the phone pauses the app in the background): say how long ago.
       if (t.kind === 'rest' && remaining < -5) setLate({ by: Math.round(-remaining), at: Date.now() });
       void endTimer();
@@ -216,6 +221,13 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
         timer: { kind: 'pause', endsAt: Date.now() + PAUSE_SECONDS * 1000, total: PAUSE_SECONDS, label: 'Run in place' },
       });
       return;
+    }
+    haptic();
+    // Best ever on this lift (estimated max, counting reps left)? Light sets and deloads don't count.
+    const earlier = [...history.filter((s) => s.id !== id).flatMap((s) => s.sets), ...session.sets].filter((x) => isExercise(x, perfKey) && x.weight > 0 && x.reps > 0);
+    if (w > 0 && r > 0 && lighten === 1 && earlier.length && capacity({ weight: w, reps: r, rir }) > Math.max(...earlier.map(capacity)) + 0.5) {
+      setPr({ at: Date.now(), text: `${w} × ${r}` });
+      setTimeout(() => haptic(), 140);
     }
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
@@ -580,6 +592,13 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
       )}
 
       <div className="wk-foot">
+        {pr && (
+          <div className="prflash" key={pr.at} aria-live="polite">
+            <i className="r1" /><i className="r2" />
+            <span className="prbadge"><Icon name="trophy" size={14} /> New PR · {pr.text}</span>
+          </div>
+        )}
+        {restFlash > 0 && !restBar && <div className="restdone" key={restFlash}><span>Go</span></div>}
         {restBar}
         {allDone ? (
           <button className="btn big" onClick={finishWorkout}>Finish workout</button>

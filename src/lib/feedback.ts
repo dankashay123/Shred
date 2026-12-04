@@ -31,7 +31,6 @@ export function beep(freq = 880, ms = 120, vol = 0.25) {
     o.connect(g).connect(ctx.destination);
     o.start(t);
     o.stop(t + ms / 1000 + 0.02);
-    navigator.vibrate?.(ms);
   } catch {
     /* ignore */
   }
@@ -58,5 +57,31 @@ export async function keepAwake(on: boolean) {
     }
   } catch {
     /* not supported */
+  }
+}
+
+let hapticEl: HTMLLabelElement | null = null;
+/**
+ * A light tap of the Taptic Engine. iOS web apps can't call vibrate(), but since iOS 18
+ * toggling a native switch input gives a haptic tick, so we toggle a hidden one.
+ * Elsewhere it falls back to vibrate(). Must run inside a tap. Does nothing if unsupported.
+ */
+export function haptic(ms = 12) {
+  try {
+    if (navigator.vibrate?.(ms)) return;
+    if (!hapticEl) {
+      hapticEl = document.createElement('label');
+      hapticEl.setAttribute('aria-hidden', 'true');
+      hapticEl.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.tabIndex = -1;
+      hapticEl.appendChild(input);
+      document.body.appendChild(hapticEl);
+    }
+    hapticEl.click();
+  } catch {
+    /* no haptics */
   }
 }

@@ -1,4 +1,7 @@
+import { useEffect, useRef } from 'react';
+import { haptic } from '../lib/feedback';
 import { Icon } from './Icon';
+import { reducedMotion } from './Motion';
 
 interface Props {
   label: string;
@@ -12,11 +15,22 @@ interface Props {
 }
 
 export function Stepper({ label, value, onChange, step, min = 0, decimal, next }: Props) {
-  const set = (n: number) => onChange(Math.max(min, Math.round(n * 10) / 10));
+  const set = (n: number) => { haptic(8); onChange(Math.max(min, Math.round(n * 10) / 10)); };
+  // Odometer roll: the number slides in from the direction it moved.
+  const ref = useRef<HTMLInputElement>(null);
+  const prev = useRef(value);
+  useEffect(() => {
+    const el = ref.current, was = prev.current;
+    prev.current = value;
+    if (!el || was === value || document.activeElement === el || reducedMotion() || !el.animate) return;
+    const d = value > was ? 1 : -1;
+    el.animate([{ transform: `translateY(${d * 38}%)`, opacity: 0, filter: 'blur(3px)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }, [value]);
   return (
     <div className="stepper">
       <div className="lbl">{label}</div>
       <input
+        ref={ref}
         aria-label={label}
         inputMode={decimal ? 'decimal' : 'numeric'}
         value={Number.isFinite(value) ? String(value) : ''}
