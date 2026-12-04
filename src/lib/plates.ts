@@ -1,6 +1,6 @@
 import { roundTo } from './logic';
 
-export const PLATES = [45, 35, 25, 10, 5, 2.5];
+export const PLATES = [45, 25, 10, 5, 2.5]; // LA Fitness has no 35s
 
 /** Exercises loaded on a standard bar, where a per-side plate breakdown helps. */
 const BARBELL = new Set([
