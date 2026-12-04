@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { CountUp } from '../components/Motion';
+import { SessionTimeline } from '../components/Timeline';
 import { shareCard } from '../lib/shareCard';
 import { workoutResults } from '../lib/history';
 import { effortLabel } from '../components/Effort';
@@ -69,6 +70,7 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
             </div>
           </>
         )}
+        {session.sets.length > 1 && <><div className="h2">Timeline</div><SessionTimeline session={session} /></>}
         {prs.length > 0 && (
           <>
             <div className="h2">New bests</div>

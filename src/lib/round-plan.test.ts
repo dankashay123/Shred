@@ -33,3 +33,23 @@ describe('prEvents', () => {
     expect(ev[0].nth).toBe(1);
   });
 });
+
+import { timelineOf } from './timeline';
+import { weekPreview } from './weekpreview';
+describe('timelineOf', () => {
+  it('lays out sets and rests and flags a long rest', () => {
+    const t = 1e9;
+    const at = [0, 90, 180, 270, 600, 690].map((s) => t + s * 1000);
+    const s = { id: 1, week: 1, workout: 1, startedAt: t - 60e3, finishedAt: t + 700e3, sets: at.map((a) => ({ name: ex.name, exerciseId: ex.id, weight: 100, reps: 10, at: a, dur: 30 })) } as unknown as Session;
+    const tl = timelineOf(s)!;
+    expect(tl.items.filter((i) => i.kind === 'set')).toHaveLength(6);
+    expect(tl.long).toBe(1);
+  });
+});
+describe('weekPreview', () => {
+  it('flags a lift that beat the top of its range', () => {
+    const p = weekPreview([mk(1, 135, 13)], 2);
+    expect(p.ranges.length).toBeGreaterThan(0);
+    expect(p.due.some((d) => d.id === ex.id)).toBe(true);
+  });
+});

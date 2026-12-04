@@ -31,9 +31,9 @@ export function Ring({ value, max, size = 22 }: { value: number; max: number; si
   const r = (size - 4) / 2, c = 2 * Math.PI * r;
   const p = max ? Math.min(1, value / max) : 0;
   return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" />
-      <circle cx={size / 2} cy={size / 2} r={r} className="ring-fg" strokeDasharray={c} style={{ ['--off' as string]: String(c * (1 - p)), ['--c' as string]: String(c) }}
+    <svg className="wring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} className="wring-bg" />
+      <circle cx={size / 2} cy={size / 2} r={r} className="wring-fg" strokeDasharray={c} style={{ ['--off' as string]: String(c * (1 - p)), ['--c' as string]: String(c) }}
         transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
   );
