@@ -1,3 +1,4 @@
+import { restTitle } from '../lib/rest-trend';
 import { useEffect, useRef, useState } from 'react';
 import { AB_EXERCISES, AB_TOTAL, AB_WORKOUTS, circuitTime, exOf, type AbExercise } from '../data/abs';
 import { abStats, deleteAb, lastAbSets, saveAb, type AbSession, type AbSet } from '../lib/abs';
@@ -128,23 +129,10 @@ function Straight({ s, all, save, timer, setTimer, cursor, setCursor, head, fini
 
   const allDone = idx < 0;
   const elapsed = formatClock((Date.now() - s.startedAt) / 1000);
+  const restLeft = timer?.kind === 'rest' ? Math.ceil(left) : null;
+  useEffect(() => { restTitle(restLeft); }, [restLeft]);
+  useEffect(() => () => restTitle(null), []);
 
-  if (timer?.kind === 'rest') {
-    return (
-      <div className="takeover abs">
-        <div className="lab">Rest · 60 s</div>
-        <div className="what">Breathe.<br />Shake it out.</div>
-        <div className="center">
-          <Ring fraction={left / timer.total} color="#9fd8ff"><div className={`clock ${left <= 3.5 ? 'pulse' : ''}`}>{formatClock(left)}</div></Ring>
-        </div>
-        <div className="actions">
-          <button className="tbtn" onClick={() => setTimer({ ...timer, endsAt: timer.endsAt + 15000, total: timer.total + 15 })}><Icon name="plus" size={20} /> 15 s</button>
-          <button className="tbtn" onClick={() => setTimer(null)}><Icon name="skip" size={18} /> Skip</button>
-        </div>
-        {!allDone && <div className="next">Up next: <b>{ex.name}</b> · Set {setNum} · {repText(ex)}</div>}
-      </div>
-    );
-  }
   if (timer?.kind === 'hold') {
     return (
       <div className="takeover abs">
@@ -206,6 +194,21 @@ function Straight({ s, all, save, timer, setTimer, cursor, setCursor, head, fini
         </div>
       )}
       <div className="wk-foot">
+        {timer?.kind === 'rest' && (
+          <div className={`restbar abs ${left <= 3.5 ? 'ending' : ''}`}>
+            <div className="fill" style={{ width: `${(1 - left / timer.total) * 100}%` }} />
+            <div className="rb-main">
+              <div className="rb-clock">
+                <b className={left <= 3.5 ? 'pulse' : ''}>{formatClock(left)}</b>
+                <span className="faint">of {formatClock(timer.total)} · shake it out</span>
+              </div>
+              <div className="rb-btns">
+                <button aria-label="15 seconds more" onClick={() => setTimer({ ...timer, endsAt: timer.endsAt + 15000, total: timer.total + 15 })}>+15</button>
+                <button aria-label="Skip rest" onClick={() => setTimer(null)}><Icon name="skip" size={16} /></button>
+              </div>
+            </div>
+          </div>
+        )}
         {allDone ? <button className="btn big abs-btn" onClick={() => finish()}>Finish · claim extra credit</button>
           : ex.reps ? <button className="btn big abs-btn" onClick={() => log({ reps, ...(ex.weighted && weight > 0 ? { weight } : {}) })}>Log set</button>
           : <button className="btn big abs-btn" onClick={() => setTimer({ kind: 'hold', endsAt: Date.now() + ex.hold! * 1000, total: ex.hold! })}><Icon name="play" size={18} /> Start {ex.hold} s hold</button>}

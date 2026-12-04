@@ -94,6 +94,7 @@ export function Calendar({ sessions, round, track, abs = [] }: { sessions: Sessi
                   <div className="faint" style={{ fontSize: 12.5 }}>
                     {s.skipped ? 'Skipped' : `${Math.round((s.finishedAt! - s.startedAt) / 60000)} min · ${s.sets.length} sets`}
                   </div>
+                  {s.note && <div className="daynote">“{s.note}”</div>}
                 </span>
               </div>
             ))}

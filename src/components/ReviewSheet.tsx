@@ -67,6 +67,14 @@ export function ReviewSheet({ open, onClose, sessions, settings }: { open: boole
         <div className="spread"><span>Days with food logged</span><b className="num">{r.foodDays}/7</b></div>
         <div className="spread"><span>Weekly check-in</span><b>{r.checkedIn ? <span className="abs-c">Done</span> : <span className="faint">Not this week</span>}</b></div>
       </div>
+      {r.notes.length > 0 && (
+        <>
+          <div className="h2">Your notes</div>
+          <div className="card stack" style={{ gap: 10 }}>
+            {r.notes.map((n) => <div key={n.at} className="spread" style={{ alignItems: 'flex-start', gap: 12 }}><span className="faint" style={{ fontFamily: 'var(--mono)', fontSize: 12, flex: 'none' }}>{new Date(n.at).toLocaleDateString(undefined, { weekday: 'short' })}</span><span style={{ flex: 1, fontSize: 14 }}>{n.text}</span></div>)}
+          </div>
+        </>
+      )}
       <p className="faint" style={{ fontSize: 12, marginTop: 12 }}>Weeks run Monday to Sunday. Protein counts days at 90% or more of the target.</p>
     </Sheet>
   );

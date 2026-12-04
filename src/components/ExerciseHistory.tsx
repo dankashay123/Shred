@@ -3,6 +3,7 @@ import { db, getSettings, type Session, type SetLog } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { StandingLine } from './Standards';
 import { fmtDur } from '../lib/weekcheck';
+import { restTrend } from '../lib/rest-trend';
 import { exerciseHistory, plateauOf, type HistPoint, type Plateau } from '../lib/history';
 import { REP_BUCKETS, bucketLabel } from '../lib/stats';
 import { effortLabel } from './Effort';
@@ -63,6 +64,7 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
   const settings = useLiveQuery(() => getSettings(), []);
   const points = exerciseHistory(sessions, exKey);
   const plateau = plateauOf(points, exerciseId);
+  const rt = restTrend(sessions, exKey);
   const all = points.flatMap((p) => p.sets.filter((x) => x.weight > 0 && x.reps > 0));
   const top = points.length ? points.reduce((a, b) => (b.e1 > a.e1 ? b : a)) : null;
   const first = points[0];
@@ -96,6 +98,23 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
           <StandingLine exKey={exKey} e1={Math.max(...points.filter((p) => p.session.startedAt > Date.now() - 56 * 864e5).map((p) => p.e1), 0) || last.e1} settings={settings} />
           <Chart points={points} />
           {plateau && <PlateauCard p={plateau} />}
+          {rt && (
+            <div className="card resttrend">
+              <div className="spread"><span className="eyebrow">Your rest</span><b className="num">avg {fmtDur(rt.avg)}</b></div>
+              {rt.longLoss != null && rt.shortLoss != null ? (
+                <>
+                  <div className="spread" style={{ marginTop: 10 }}><span>After {fmtDur(rt.split)}+ rests</span><b className="num">−{Math.max(0, rt.longLoss)} reps / set</b></div>
+                  <div className="spread" style={{ marginTop: 6 }}><span>After shorter rests</span><b className="num">−{Math.max(0, rt.shortLoss)} reps / set</b></div>
+                  <p className="muted" style={{ fontSize: 13, margin: '10px 0 0', lineHeight: 1.45 }}>
+                    {Math.round((rt.shortLoss - rt.longLoss) * 10) >= 10 ? (() => { const n = Math.round((rt.shortLoss - rt.longLoss) * 10) / 10; return `Longer rests keep about ${n} more rep${n === 1 ? '' : 's'} on the next set. Worth the extra time on this lift.`; })()
+                      : Math.round((rt.longLoss - rt.shortLoss) * 10) >= 10 ? 'Shorter rests are holding up as well as long ones here. You can keep rests tight.'
+                      : 'Rest length isn’t changing your reps much on this lift. Shorter rests save time without costing reps.'}
+                  </p>
+                </>
+              ) : <p className="faint" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Rep drop-off vs rest shows once a few back-to-back sets are at the same weight.</p>}
+              <p className="faint" style={{ fontSize: 12, margin: '8px 0 0' }}>From {rt.sets} sets. Rep loss compares each set with the one before it at the same weight.</p>
+            </div>
+          )}
 
           <div>
             <div className="eyebrow" style={{ marginBottom: 8 }}>Heaviest by rep range</div>
