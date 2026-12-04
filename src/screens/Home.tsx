@@ -19,6 +19,7 @@ import { WeekComplete } from '../components/WeekComplete';
 import { WeekPreviewCard } from '../components/WeekPreview';
 import { RoundPlanSheet } from '../components/RoundPlanSheet';
 import { ToolsSheet } from '../components/ToolsSheet';
+import { WorkoutPreview } from '../components/WorkoutPreview';
 import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
 import { defaultReviewWeek } from '../lib/review';
 import { weekStart } from '../lib/abs';
@@ -62,6 +63,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const [ciOpen, setCiOpen] = useState(false);
   const [tools, setTools] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  const [peek, setPeek] = useState<number | null>(null);
   // Just finished every workout of a week (within the last day)? Mark the moment once.
   const doneWeek = (() => {
     if (isCustom || pos.finished || active || pos.week < 2) return null;
@@ -102,6 +104,16 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           onGo={() => { void saveSettings({ weekSeen: `${round}:${doneWeek}` }); onStart(pos.week, pos.workout); }}
           onLater={() => void saveSettings({ weekSeen: `${round}:${doneWeek}` })} />
       )}
+      {(() => {
+        const w = peek != null ? week.workouts.find((x) => x.index === peek) ?? null : null;
+        const d = w ? lastDone(pos.week, w.index) : undefined;
+        return (
+          <WorkoutPreview open={w != null} onClose={() => setPeek(null)} workout={w} sessions={sessions} blocked={!!active}
+            label={w ? `${isCustom ? 'Cycle' : 'Week'} ${pos.week} · ${isCustom ? 'Day' : 'Workout'} ${w.index}` : ''}
+            doneOn={d && !d.skipped ? d.finishedAt : undefined}
+            onStart={() => { if (w) { setPeek(null); onStart(pos.week, w.index); } }} />
+        );
+      })()}
       <ToolsSheet open={tools} onClose={() => setTools(false)} />
       <RoundPlanSheet open={planOpen} onClose={() => setPlanOpen(false)} sessions={sessions} round={round}
         onStart={(weights) => { setPlanOpen(false); void saveSettings({ round: round + 1, track: 'shred', roundPlan: { round: round + 1, weights } }); }} />
@@ -249,11 +261,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           const d = lastDone(pos.week, w.index);
           return (
             <button key={w.index} className={`wtile ${done ? 'done' : ''} ${isNext ? 'next' : ''}`}
-              disabled={!!active}
-              onClick={() => {
-                if (done && !confirm(`${isCustom ? 'Day' : 'Workout'} ${w.index} is done this ${isCustom ? 'cycle' : 'week'}. Do it again?`)) return;
-                onStart(pos.week, w.index);
-              }}>
+              onClick={() => setPeek(w.index)}>
               <div className="spread">
                 <span className="n">{w.index}</span>
                 {done && <span className="orbit"><Icon name="check" size={20} /><i /></span>}
