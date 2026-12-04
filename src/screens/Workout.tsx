@@ -5,6 +5,7 @@ import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, sn
 import { paceOf, usualMinutes } from '../lib/pace';
 import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
 import { restBefore, restTitle } from '../lib/rest-trend';
+import { LIGHTER, READY_ROWS, deloadSets, isDeloadWeek, isRoughDay, type Level, type Readiness } from '../lib/readiness';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
@@ -36,12 +37,17 @@ interface Props {
 
 const fmtSet = (s: { weight: number; reps: number }) => `${s.weight > 0 ? `${s.weight} lb` : 'BW'} × ${s.reps}`;
 
-export function Workout({ session, history, settings, onMinimize, onFinished }: Props) {
+export function Workout({ session, history: allHistory, settings, onMinimize, onFinished }: Props) {
+  // Deload sessions are deliberately light, so they never drive suggestions or targets.
+  const history = useMemo(() => allHistory.filter((s) => !s.deload), [allHistory]);
   const id = session.id!;
   const plan = planOf(session);
   const week = weekOf(session.week, plan);
   const workout = workoutFor(session);
-  const exercises = workout.exercises;
+  const deload = session.deload ?? (session.sets.length === 0 && isDeloadWeek(settings.deloadWeek));
+  const exercises = useMemo(() => (deload ? workout.exercises.map((e) => ({ ...e, sets: deloadSets(e.sets) })) : workout.exercises), [workout, deload]);
+  const easy = !!session.easy;
+  const lighten = deload || easy ? LIGHTER : 1;
   // An edited program can leave the cursor past the end; fall back safely.
   const ex = exercises[session.cursor] ?? exercises[0] ?? EMPTY_EX;
   const nameOf = (e: Exercise) => session.swaps[e.id] ?? e.name;
@@ -55,7 +61,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   const exDone = logged.length >= ex.sets || exSkipped;
   const allDone = exercises.every((e) => isDoneEx(e));
   const isLastSet = setNum === ex.sets;
-  const dropHere = week.dropset && isLastSet && !exDone;
+  const dropHere = week.dropset && !deload && !easy && isLastSet && !exDone;
 
   const update = (patch: Partial<Session>) => db.sessions.update(id, patch);
 
@@ -92,9 +98,9 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
 
   const suggestion = useMemo(() => {
     const s = suggestWeight(history, perfKey, ex.reps, id, step);
-    return s ? { ...s, weight: snap(s.weight) } : null;
+    return s ? { ...s, weight: snap(s.weight * lighten) } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history, perfKey, ex.reps, id, gear, bar]);
+  }, [history, perfKey, ex.reps, id, gear, bar, lighten]);
   /** Starting weight for a swap you have no history on, scaled from the original lift. */
   const swapInfo = useMemo(() => swapOptions(ex.id, ex.name), [ex.id, ex.name]);
   const baseWeight = useMemo(() => suggestWeight(history, ex.id, ex.reps, id)?.weight ?? null, [history, ex.id, ex.reps, id]);
@@ -105,7 +111,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   };
   const swapEstimate = swapped && !suggestion ? estimateFor(perfName) : null;
   const beatRaw = useMemo(() => beatTarget(history, perfKey, setNum, ex.reps, id, step), [history, perfKey, setNum, ex.reps, id, step]);
-  const beat = beatRaw && beatRaw.weight !== beatRaw.last.weight ? { ...beatRaw, weight: Math.max(snap(beatRaw.weight), beatRaw.last.weight + step) } : beatRaw;
+  const beat = lighten < 1 ? null : beatRaw && beatRaw.weight !== beatRaw.last.weight ? { ...beatRaw, weight: Math.max(snap(beatRaw.weight), beatRaw.last.weight + step) } : beatRaw;
   const lastLogged = [...logged].reverse().find((x) => isExercise(x, perfKey));
   const advice = lastLogged && lastLogged === logged[logged.length - 1] ? nextSetAdvice(lastLogged, ex.reps, snap, step) : null;
   const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
@@ -124,9 +130,15 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     const last = [...logged].reverse().find((x) => isExercise(x, perfKey));
     const adv = last ? nextSetAdvice(last, ex.reps, snap, step) : null;
     setWeight(adv?.weight ?? last?.weight ?? suggestion?.weight ?? swapEstimate ?? 0);
-    setReps(midReps);
+    setReps(easy ? ex.reps[0] : midReps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ex.id, setNum, perfKey]);
+  }, [ex.id, setNum, perfKey, lighten]);
+
+  // Lock in deload for this session once it starts, so ending the deload week mid-workout changes nothing.
+  useEffect(() => {
+    if (session.deload === undefined && session.sets.length === 0 && isDeloadWeek(settings.deloadWeek)) void update({ deload: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ---------- timers ----------
   const remaining = session.timer ? (session.timer.endsAt - now) / 1000 : 0;
@@ -295,7 +307,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   // Reopened older workouts would show a meaningless clock, so hide it past 6 hours.
   const elapsed = elapsedSec < 6 * 3600 ? formatClock(elapsedSec) : 'Reopened';
   const longName = nameOf(ex).length > 22;
-  const usual = useMemo(() => usualMinutes(history, session), [history, session.workout, session.id]);
+  const usual = useMemo(() => usualMinutes(allHistory, session), [allHistory, session.workout, session.id]);
   const totalSets = exercises.reduce((a, e) => a + (skippedEx.includes(e.id) ? Math.min(e.sets, setsFor(e).length) : e.sets), 0);
   const pace = elapsedSec < 6 * 3600 ? paceOf(usual, elapsedSec / 60, session.sets.length, totalSets) : null;
 
@@ -407,6 +419,12 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         </div>
       ) : (
         <div className="wk-body">
+          {deload && <div className="modebar deload"><Icon name="info" size={14} /> Deload week · fewer sets, about 10% lighter, no dropsets</div>}
+          {!deload && easy && (
+            <div className="modebar easy"><span><Icon name="info" size={14} /> Easy day · low end of the reps, about 10% lighter</span>
+              <button className="linkbtn" onClick={() => void update({ easy: false })}>Feel fine</button></div>
+          )}
+          {!session.readiness && session.sets.length === 0 && <ReadyCard onDone={(r) => void update(r === 'skip' ? { readiness: 'skip' } : { readiness: r, easy: isRoughDay(r) })} />}
           <div className="spread">
             <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
             <div className="row" style={{ gap: 6 }}>
@@ -636,7 +654,7 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
         </div>
       </Sheet>
 
-      <ExerciseHistory open={histOpen} onClose={() => setHistOpen(false)} name={perfName} exKey={perfKey} exerciseId={ex.id} sessions={history} />
+      <ExerciseHistory open={histOpen} onClose={() => setHistOpen(false)} name={perfName} exKey={perfKey} exerciseId={ex.id} sessions={allHistory} />
       <GuideSheet exId={sheet === 'guide' ? ex.id : null} name={ex.name} onClose={() => setSheet(null)} />
 
       {/* swap */}
@@ -802,6 +820,26 @@ function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number;
       <span>{oneSide ? 'Load:' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
       {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
       {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
+    </div>
+  );
+}
+
+/** Before the first set: sleep, soreness and energy. A rough day makes the session lighter. */
+function ReadyCard({ onDone }: { onDone: (r: Readiness | 'skip') => void }) {
+  const [r, setR] = useState<Partial<Readiness>>({});
+  const full = READY_ROWS.every((row) => r[row.key]);
+  return (
+    <div className="card readycard">
+      <div className="spread"><span className="eyebrow">How are you today?</span><button className="linkbtn" onClick={() => onDone('skip')}>Skip</button></div>
+      {READY_ROWS.map((row) => (
+        <div key={row.key} className="readyrow">
+          <span>{row.label}</span>
+          <div className="seg">
+            {row.opts.map((o, i) => <button key={o} className={r[row.key] === i + 1 ? 'on' : ''} onClick={() => setR({ ...r, [row.key]: (i + 1) as Level })}>{o}</button>)}
+          </div>
+        </div>
+      ))}
+      <button className="btn sm" disabled={!full} onClick={() => full && onDone(r as Readiness)}>{full && isRoughDay(r as Readiness) ? 'Go easy today' : 'Let\'s go'}</button>
     </div>
   );
 }

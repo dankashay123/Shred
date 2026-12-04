@@ -37,6 +37,9 @@ export interface Session {
   skippedEx?: string[]; // exercises skipped in this workout
   setStartedAt?: number; // when the current set's clock started (rest ended)
   note?: string; // one-line note about the workout
+  readiness?: import('./readiness').Readiness | 'skip'; // pre-workout check
+  easy?: boolean; // lighter day (from the readiness check, or chosen)
+  deload?: boolean; // done during a deload week: lighter, fewer sets, not used for suggestions
   plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 
@@ -90,6 +93,7 @@ export interface Settings {
   restSeconds: number; // rest timer between sets
   smartRest: boolean; // longer rests for heavy compound lifts, shorter for isolation
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
+  deloadWeek?: number; // Monday of the week you chose to deload
   favSwaps: string[]; // swap options you've starred: listed first everywhere
   backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken
   loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)
