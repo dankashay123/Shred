@@ -79,9 +79,15 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
       {view === 'calendar' && <Calendar sessions={sessions} round={round} track={settings.track} abs={abs ?? []} />}
       {view === 'lifts' && (<>
 
+      {done.length === 0 && totals.sets === 0 ? (
+        <div className="card firstrun">
+          <Icon name="chart" />
+          <div><b>Your first workout fills this in.</b><span className="muted">Workouts, time, sets, volume, estimated maxes and strength standards all show up here once you've logged sets.</span></div>
+        </div>
+      ) : (<>
       <div className="stats">
         <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}{!custom && <small>/{TOTAL_WORKOUTS}</small>}</div></div>
-        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{(totals.min / 60).toFixed(1)}<small>h</small></div></div>
+        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{totals.min < 60 ? <>{Math.round(totals.min)}<small>min</small></> : <>{(totals.min / 60).toFixed(1)}<small>h</small></>}</div></div>
         <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
@@ -116,11 +122,10 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
 
       <div className="h2">Strength standards</div>
       <StandardsCard sessions={done} settings={settings} onOpen={(key, name) => setExOpen({ key, name })} />
+      </>)}
 
-      <div className="h2">History</div>
-      {done.length === 0 ? (
-        <div className="empty">Finished workouts are listed here.</div>
-      ) : (
+      {done.length > 0 && <div className="h2">History</div>}
+      {done.length === 0 ? null : (
         [...done].reverse().map((s) => {
           const st = sessionStats(s);
           return (

@@ -94,6 +94,7 @@ export interface Settings {
   smartRest: boolean; // longer rests for heavy compound lifts, shorter for isolation
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
   deloadWeek?: number; // Monday of the week you chose to deload
+  roundPlan?: { round: number; weights: Record<string, number> }; // starting weights you set for a new round (by exercise id)
   favSwaps: string[]; // swap options you've starred: listed first everywhere
   backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken
   loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)

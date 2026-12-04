@@ -9,12 +9,22 @@ type Tool = 'plates' | 'max' | 'warmup';
 
 const num = (v: string) => { const n = parseFloat(v.replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : 0; };
 
+/** Bars you'll find at LA Fitness: Olympic, EZ curl (~25) and the lighter fixed/technique bars. */
+const BARS: [number, string][] = [[45, 'Olympic'], [35, 'Women\'s'], [25, 'EZ curl'], [15, 'Light']];
+
+/** Plates for one side, biggest first, with repeats grouped (45 ×2). */
+export function PlateChips({ perSide }: { perSide: number[] }) {
+  const groups: [number, number][] = [];
+  for (const p of perSide) { const g = groups[groups.length - 1]; if (g && g[0] === p) g[1]++; else groups.push([p, 1]); }
+  return <>{groups.map(([p, n], i) => <span key={i} className={`plate p${String(p).replace('.', '_')}`}>{p}{n > 1 && <i>×{n}</i>}</span>)}</>;
+}
+
 function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
   const m = plateMath(weight, bar, plates);
   return (
     <div className="platebar">
       <span>{bar} lb bar{m.perSide.length ? ' + each side:' : ''}</span>
-      {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
+      <PlateChips perSide={m.perSide} />
       {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
     </div>
   );
@@ -62,8 +72,8 @@ export function ToolsSheet({ open, onClose }: { open: boolean; onClose: () => vo
       {tool !== 'max' && (tool === 'plates' || isBar) && (
         <div className="row" style={{ gap: 8, marginBottom: 14, alignItems: 'center' }}>
           <span className="eyebrow" style={{ flex: 'none' }}>Bar</span>
-          <div className="seg" style={{ flex: 1 }}>
-            {[45, 35, 33, 25, 15].map((b) => <button key={b} className={bar === b ? 'on' : ''} onClick={() => setBar(b)}>{b}</button>)}
+          <div className="seg barseg" style={{ flex: 1 }}>
+            {BARS.map(([b, l]) => <button key={b} className={bar === b ? 'on' : ''} onClick={() => setBar(b)}><b>{b}</b><small>{l}</small></button>)}
           </div>
         </div>
       )}

@@ -14,6 +14,7 @@ import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
+import { RoundPlanSheet } from '../components/RoundPlanSheet';
 import { ToolsSheet } from '../components/ToolsSheet';
 import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
 import { defaultReviewWeek } from '../lib/review';
@@ -57,6 +58,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const body = useLiveQuery(() => db.body.toArray(), []);
   const [ciOpen, setCiOpen] = useState(false);
   const [tools, setTools] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
   const [review, setReview] = useState(false);
   const seen = useLiveQuery(() => getReviewSeen(), []);
   const rvWeek = defaultReviewWeek();
@@ -80,6 +82,8 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
         </div>
       </div>
       <ToolsSheet open={tools} onClose={() => setTools(false)} />
+      <RoundPlanSheet open={planOpen} onClose={() => setPlanOpen(false)} sessions={sessions} round={round}
+        onStart={(weights) => { setPlanOpen(false); void saveSettings({ round: round + 1, track: 'shred', roundPlan: { round: round + 1, weights } }); }} />
 
       {active ? (
         <div className="hero">
@@ -110,7 +114,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
             Every workout of the 6 weeks is done. Run it back from week 1, or switch to your own program. Your history stays, and weight suggestions start from where you finished.
           </p>
           <button className="btn big" onClick={() => onReport(round)}><Icon name="trophy" /> See your report card</button>
-          <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('shred', 'the 6 weeks from week 1')}>Run the 6 weeks again</button>
+          <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => setPlanOpen(true)}>Plan round {round + 1}</button>
           {custom?.workouts.length ? (
             <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} onClick={() => newRound('custom', custom.name || 'your program')}>
               Start {custom.name || 'my program'}
