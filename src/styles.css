@@ -1492,3 +1492,13 @@ body::after {
 .prtile .gain { color: var(--good); }
 .pr.range { background: rgba(167,139,250,0.04); border-color: var(--line); }
 .pr.range svg { color: var(--accent-hi); }
+
+/* workout preview sheet */
+.wpv { margin-top: 14px; border: 1px solid var(--line); border-radius: 18px; padding: 2px 14px; background: rgba(255,255,255,0.02); }
+.wpv-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); animation: rise 0.45s cubic-bezier(.2,.8,.2,1) both; }
+.wpv-row:first-child { border-top: 0; }
+.wpv-row .n { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--line-hi); }
+.wpv-row .nm { flex: 1; min-width: 0; font-size: 14.5px; display: flex; flex-direction: column; gap: 2px; }
+.wpv-row .nm .faint { font-family: var(--mono); font-size: 11.5px; }
+.wpv-row b { font-family: var(--display); font-weight: 400; font-size: 18px; white-space: nowrap; }
+.wpv-row b small { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: 3px; }
