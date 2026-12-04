@@ -10,6 +10,7 @@ import { Muscles } from './Muscles';
 import { roundsWithData } from '../lib/report';
 import { Calendar } from './Calendar';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../components/Motion';
 import { SetEditor, removeSet } from '../components/SetEditor';
 import { sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
@@ -27,8 +28,8 @@ function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: n
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * (w - 4) + 2},${h - 3 - ((v - min) / span) * (h - 6)}`);
   return (
     <svg width={w} height={h} aria-hidden="true">
-      <polyline points={pts.join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="3" fill="var(--accent)" />
+      <polyline className="sparkline" pathLength={1} points={pts.join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle className="sparkdot" cx={pts[pts.length - 1].split(',')[0]} cy={pts[pts.length - 1].split(',')[1]} r="3" fill="var(--accent)" />
     </svg>
   );
 }
@@ -86,10 +87,10 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         </div>
       ) : (<>
       <div className="stats">
-        <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v">{unique}{!custom && <small>/{TOTAL_WORKOUTS}</small>}</div></div>
-        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{totals.min < 60 ? <>{Math.round(totals.min)}<small>min</small></> : <>{(totals.min / 60).toFixed(1)}<small>h</small></>}</div></div>
-        <div className="stat"><div className="eyebrow">Sets logged</div><div className="v">{totals.sets}</div></div>
-        <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
+        <div className="stat"><div className="eyebrow">{round > 1 ? `Round ${round}` : 'Workouts'}</div><div className="v"><CountUp value={unique} />{!custom && <small>/{TOTAL_WORKOUTS}</small>}</div></div>
+        <div className="stat"><div className="eyebrow">Time lifting</div><div className="v">{totals.min < 60 ? <><CountUp value={Math.round(totals.min)} delay={80} /><small>min</small></> : <><CountUp value={totals.min / 60} decimals={1} delay={80} /><small>h</small></>}</div></div>
+        <div className="stat"><div className="eyebrow">Sets logged</div><div className="v"><CountUp value={totals.sets} delay={160} /></div></div>
+        <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? <><CountUp value={Math.round(totals.volume / 1000)} delay={240} />k</> : <CountUp value={totals.volume} delay={240} />}<small>lb</small></div></div>
       </div>
 
       <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />

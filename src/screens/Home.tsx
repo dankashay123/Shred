@@ -14,6 +14,7 @@ import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
+import { Ring } from '../components/Motion';
 import { RoundPlanSheet } from '../components/RoundPlanSheet';
 import { ToolsSheet } from '../components/ToolsSheet';
 import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
@@ -124,7 +125,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           )}
         </div>
       ) : (
-        <div className="hero">
+        <div className="hero" style={{ ['--charge' as string]: String(week.workouts.length ? week.workouts.filter((w) => pos.doneSet.has(key(pos.week, w.index))).length / week.workouts.length : 0) }}>
           <div className="stripes" />
           <div className="eyebrow">Up next · {isCustom ? '' : round > 1 ? `Round ${round} · ` : ''}{labelFor({ week: pos.week, workout: pos.workout, plan: isCustom ? 'custom' : undefined })}</div>
           <div className="title">{next.title}</div>
@@ -218,7 +219,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
 
       <div className="h2 spread">
         <span>{isCustom ? 'Cycle' : 'Week'} {pos.week}</span>
-        <span className="muted" style={{ fontSize: 15 }}>{isCustom ? `${pos.doneCount} done` : `${pos.doneCount}/${pos.total}`}</span>
+        <span className="muted row" style={{ fontSize: 15, gap: 8 }}>{!isCustom && <Ring value={pos.doneCount} max={pos.total} />}{isCustom ? `${pos.doneCount} done` : `${pos.doneCount}/${pos.total}`}</span>
       </div>
       <div className="weekgrid">
         {week.workouts.map((w) => {
@@ -234,7 +235,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
               }}>
               <div className="spread">
                 <span className="n">{w.index}</span>
-                {done && <Icon name="check" size={20} />}
+                {done && <span className="orbit"><Icon name="check" size={20} /><i /></span>}
               </div>
               <div className="t">
                 {w.title.replace(/ · /g, ', ')}

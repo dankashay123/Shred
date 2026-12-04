@@ -3,6 +3,7 @@ import { db, type Session } from '../lib/db';
 import { useState } from 'react';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
+import { CountUp } from '../components/Motion';
 import { shareCard } from '../lib/shareCard';
 import { workoutResults } from '../lib/history';
 import { effortLabel } from '../components/Effort';
@@ -21,17 +22,18 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
   const [note, setNote] = useState(session.note ?? '');
   const saveNote = () => { const n = note.trim(); if (n !== (session.note ?? '')) void db.sessions.update(session.id!, { note: n || undefined }); };
   return (
-    <div className="wk">
+    <div className="wk summary-in">
       <div className="wk-body">
         <div className="done-hero">
+          <div className="singularity" aria-hidden="true" />
           <div className="eyebrow">{labelFor(session)}</div>
           <div className="big" style={{ marginTop: 12 }}>Workout<br /><span>done.</span></div>
         </div>
         <div className="stats" style={{ marginTop: 20 }}>
-          <div className="stat"><div className="eyebrow">Time</div><div className="v">{st.minutes}<small>min</small></div></div>
-          <div className="stat"><div className="eyebrow">Reps</div><div className="v">{session.sets.reduce((a, x) => a + x.reps, 0)}</div></div>
-          <div className="stat"><div className="eyebrow">Sets</div><div className="v">{st.sets}</div></div>
-          <div className="stat"><div className="eyebrow">Volume</div><div className="v">{st.volume.toLocaleString()}<small>lb</small></div></div>
+          <div className="stat rise" style={{ animationDelay: '350ms' }}><div className="eyebrow">Time</div><div className="v"><CountUp value={st.minutes} delay={350} /><small>min</small></div></div>
+          <div className="stat rise" style={{ animationDelay: '450ms' }}><div className="eyebrow">Reps</div><div className="v"><CountUp value={session.sets.reduce((a, x) => a + x.reps, 0)} delay={450} /></div></div>
+          <div className="stat rise" style={{ animationDelay: '550ms' }}><div className="eyebrow">Sets</div><div className="v"><CountUp value={st.sets} delay={550} /></div></div>
+          <div className="stat rise" style={{ animationDelay: '650ms' }}><div className="eyebrow">Volume</div><div className="v"><CountUp value={st.volume} delay={650} ms={1200} /><small>lb</small></div></div>
         </div>
         <div className="notebox">
           <span className="eyebrow">Workout note</span>
