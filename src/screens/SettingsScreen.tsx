@@ -55,27 +55,27 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
       <CloudCard />
       <PhotoLockCard />
       <div className="card stack">
-        <div className="row" style={{ alignItems: 'flex-start' }}>
-          <span style={{ color: persisted ? 'var(--good)' : 'var(--gold)' }}><Icon name={persisted ? 'check' : 'alert'} /></span>
-          <div style={{ fontSize: 14, lineHeight: 1.45 }}>
-            {persisted
-              ? <>Storage is <b>persistent</b>. iOS won't clear it automatically.</>
-              : <>Storage isn't confirmed persistent yet. Installing to the Home Screen fixes this. Keep backups either way.</>}
-            <div className="muted" style={{ marginTop: 4 }}>
-              {sessionCount} workouts stored on this phone.
-              {settings.lastBackupAt ? ` Last file backup ${new Date(settings.lastBackupAt).toLocaleDateString()}.` : ' No file backup yet.'}
+        <div className="spread" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <div style={{ fontWeight: 600 }}>File backup</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+              {sessionCount} workouts on this phone · {settings.lastBackupAt ? `last backup ${new Date(settings.lastBackupAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'no backup yet'}
             </div>
           </div>
+          {persisted && <span style={{ color: 'var(--good)' }} title="Storage is persistent"><Icon name="check" /></span>}
         </div>
-        <button className="btn sm" onClick={async () => {
-          const r = await exportBackup();
-          setMsg(r === 'cancelled' ? null : 'Backup saved.');
-        }}><Icon name="cloud" /> Back up to Files / iCloud</button>
-        <button className="btn sm ghost" onClick={() => fileRef.current?.click()}>Restore from backup</button>
-        <button className="btn sm ghost" onClick={async () => {
-          const r = await exportCsv();
-          setMsg(r === 'cancelled' ? null : 'Spreadsheets exported: workouts, abs, body, food and check-ins.');
-        }}><Icon name="share" size={18} /> Export spreadsheets (CSV)</button>
+        {persisted === false && (
+          <div className="row" style={{ alignItems: 'flex-start', fontSize: 13, color: 'var(--gold)', lineHeight: 1.45 }}>
+            <Icon name="alert" size={16} /><span>iOS hasn't confirmed permanent storage. Installing to the Home Screen fixes this; keep backups either way.</span>
+          </div>
+        )}
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn sm" style={{ flex: 1 }} onClick={async () => {
+            const r = await exportBackup();
+            setMsg(r === 'cancelled' ? null : 'Backup saved.');
+          }}><Icon name="cloud" /> Back up</button>
+          <button className="btn sm ghost" style={{ flex: 1 }} onClick={() => fileRef.current?.click()}>Restore</button>
+        </div>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
@@ -90,6 +90,17 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
           }
         }} />
         {msg && <div className="muted" style={{ fontSize: 14, textAlign: 'center' }}>{msg}</div>}
+      </div>
+
+      <div className="card stack">
+        <div>
+          <div style={{ fontWeight: 600 }}>Spreadsheets</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Workouts, abs, body, food and check-ins as CSV files for Numbers, Excel or Google Sheets.</div>
+        </div>
+        <button className="btn sm ghost" onClick={async () => {
+          const r = await exportCsv();
+          setMsg(r === 'cancelled' ? null : 'Spreadsheets exported.');
+        }}><Icon name="share" size={18} /> Export</button>
       </div>
 
       <div className="h2">Program</div>

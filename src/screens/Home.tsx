@@ -7,8 +7,8 @@ import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
 import { comeback } from '../lib/pace';
 import { isDeloadWeek } from '../lib/readiness';
-import { weekCheck, workoutVolume, LOW } from '../lib/weekcheck';
-import { GROUP_LABEL, GROUPS, type Group } from '../lib/muscles';
+import { weekCheck, workoutVolume, LOW, type LowGroup } from '../lib/weekcheck';
+import { GROUP_LABEL, GROUPS } from '../lib/muscles';
 import { absAsSessions } from '../lib/abs';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
@@ -81,39 +81,6 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
       </div>
       <ToolsSheet open={tools} onClose={() => setTools(false)} />
 
-      {!isStandalone() && (
-        <div className="banner warn">
-          <Icon name="share" />
-          <div><b>Install it.</b> In Safari tap Share → <b>Add to Home Screen</b>. Installed, iOS keeps your data and the app works offline.</div>
-        </div>
-      )}
-      {isStandalone() && persisted === false && (
-        <div className="banner warn">
-          <Icon name="alert" />
-          <div>iOS hasn't confirmed permanent storage yet. Back up regularly in Settings to be safe.</div>
-        </div>
-      )}
-      {rvDue && (
-        <button className="banner checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setReview(true)}>
-          <Icon name="chart" />
-          <div><b>Your week in review is ready.</b> Workouts, abs, strength, protein and weight, vs the week before.</div>
-        </button>
-      )}
-      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
-      {ciDue && (
-        <button className="banner checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setCiOpen(true)}>
-          <Icon name="scale" />
-          <div><b>Weekly check-in.</b> Weigh in, waist, photo, and see if your calories need a nudge. Two minutes.</div>
-        </button>
-      )}
-      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
-      {backupDue && (
-        <button className="banner warn" style={{ width: '100%', textAlign: 'left' }} onClick={() => void exportBackup()}>
-          <Icon name="cloud" />
-          <div><b>Back up your progress.</b> Tap to save a copy to iCloud Drive. {settings.lastBackupAt ? 'Last backup over a week ago.' : 'No backup yet.'}</div>
-        </button>
-      )}
-
       {active ? (
         <div className="hero">
           <div className="stripes" />
@@ -178,6 +145,42 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           </button>
         </div>
       )}
+
+      <div className="banners">
+      {!isStandalone() && (
+        <div className="banner slim warn">
+          <Icon name="share" />
+          <div><b>Install it:</b> Share → Add to Home Screen, so iOS keeps your data.</div>
+        </div>
+      )}
+      {isStandalone() && persisted === false && (
+        <div className="banner slim warn">
+          <Icon name="alert" />
+          <div>Storage not confirmed permanent yet. Back up regularly.</div>
+        </div>
+      )}
+      {rvDue && (
+        <button className="banner slim checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setReview(true)}>
+          <Icon name="chart" />
+          <div><b>Your week in review is ready.</b></div>
+        </button>
+      )}
+      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
+      {ciDue && (
+        <button className="banner slim checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setCiOpen(true)}>
+          <Icon name="scale" />
+          <div><b>Weekly check-in is due.</b> Two minutes.</div>
+        </button>
+      )}
+      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
+      {backupDue && (
+        <button className="banner slim warn" style={{ width: '100%', textAlign: 'left' }} onClick={() => void exportBackup()}>
+          <Icon name="cloud" />
+          <div><b>Back up your progress.</b> {settings.lastBackupAt ? 'Last one over a week ago.' : 'No backup yet.'}</div>
+        </button>
+      )}
+
+      </div>
 
       {cb && !active && (
         <div className="card comeback" style={{ marginTop: 14 }}>
@@ -252,29 +255,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
       </div>
       </>}
 
-      {wc && wc.show && wc.low.length > 0 && (() => {
-        const byFix = new Map<string, { label: string; groups: Group[]; start?: () => void }>();
-        for (const l of wc.low) {
-          const k = l.group === 'abs' ? 'abs' : l.fix ? `w${l.fix.index}` : 'none';
-          const label = l.group === 'abs' ? 'Abs extra credit' : l.fix ? `${isCustom ? 'Day' : 'Workout'} ${l.fix.index}` : 'No workout left this week covers it';
-          const cur = byFix.get(k) ?? { label, groups: [], start: l.group === 'abs' ? onAbs : l.fix && !active ? () => onStart(pos.week, l.fix!.index) : undefined };
-          cur.groups.push(l.group);
-          byFix.set(k, cur);
-        }
-        return (
-          <div className="card weekcheck" style={{ marginTop: 14 }}>
-            <div className="eyebrow">This week · under {LOW} sets</div>
-            <div style={{ height: 8 }} />
-            {[...byFix.values()].map((f) => (
-              <div key={f.label} className="spread wcrow">
-                <span>{f.groups.map((g) => `${GROUP_LABEL[g]} ${wc.low.find((l) => l.group === g)!.sets}`).join(' · ')}<span className="faint" style={{ display: 'block', fontSize: 12.5 }}>→ {f.label}</span></span>
-                {f.start && <button className="chip accent" onClick={f.start}>Start</button>}
-              </div>
-            ))}
-            <p className="faint" style={{ fontSize: 12, margin: '8px 0 0' }}>Around 10–20 hard sets a week per muscle is where growth happens. Weeks run Monday to Sunday.</p>
-          </div>
-        );
-      })()}
+      {wc && wc.show && wc.low.length > 0 && <WeekCheckCard low={wc.low} custom={isCustom} canStart={!active} onStart={(i) => onStart(pos.week, i)} onAbs={onAbs} />}
 
       <div className="h2">Extra credit</div>
       <AbsCard abs={abs} onAbs={onAbs} disabled={!!active} />
@@ -309,6 +290,32 @@ function AbsCard({ abs, onAbs, disabled }: { abs: AbSession[]; onAbs: () => void
         {p.active ? 'Resume extra credit' : weekDone ? 'Bonus round anyway' : 'Start extra credit'}
       </button>
       {disabled && <div className="faint" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 8 }}>Finish the main workout first.</div>}
+    </div>
+  );
+}
+
+/** Muscles under 10 sets this week: the 3 that need it most and are still fixable, the rest behind "Show all". */
+function WeekCheckCard({ low, custom, canStart, onStart, onAbs }: { low: LowGroup[]; custom: boolean; canStart: boolean; onStart: (i: number) => void; onAbs: () => void }) {
+  const [all, setAll] = useState(false);
+  const fixable = low.filter((l) => l.fix || l.group === 'abs').sort((a, b) => a.sets - b.sets);
+  const shown = all ? [...fixable, ...low.filter((l) => !l.fix && l.group !== 'abs')] : fixable.slice(0, 3);
+  const hidden = low.length - shown.length;
+  if (!shown.length && !all) return null;
+  return (
+    <div className="card weekcheck" style={{ marginTop: 14 }}>
+      <div className="spread"><span className="eyebrow">This week · under {LOW} sets</span>
+        {(hidden > 0 || all) && <button className="minibtn" onClick={() => setAll(!all)}>{all ? 'Less' : `Show all ${low.length}`}</button>}</div>
+      {shown.map((l) => {
+        const isAbs = l.group === 'abs';
+        const go = isAbs ? onAbs : l.fix && canStart ? () => onStart(l.fix!.index) : undefined;
+        return (
+          <div key={l.group} className="spread wcrow">
+            <span><b>{GROUP_LABEL[l.group]}</b> <span className="faint num">{l.sets}/{LOW}</span>
+              <span className="faint" style={{ marginLeft: 6 }}>{isAbs ? '→ Abs extra credit' : l.fix ? `→ ${custom ? 'Day' : 'Workout'} ${l.fix.index}` : '· none left this week'}</span></span>
+            {go && <button className="minibtn" onClick={go}>Start</button>}
+          </div>
+        );
+      })}
     </div>
   );
 }

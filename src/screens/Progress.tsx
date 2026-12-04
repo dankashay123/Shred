@@ -86,20 +86,15 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         <div className="stat"><div className="eyebrow">Volume</div><div className="v">{totals.volume >= 1e5 ? `${(totals.volume / 1000).toFixed(0)}k` : totals.volume.toLocaleString()}<small>lb</small></div></div>
       </div>
 
+      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
       <div className="reports">
         <button className="chip accent" onClick={() => setReview(true)}><Icon name="chart" size={14} /> Week in review</button>
-      </div>
-      <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
-
-      {roundsWithData(sessions).length > 0 && (
-        <div className="reports">
-          {roundsWithData(sessions).map((r) => (
+        {roundsWithData(sessions).map((r) => (
             <button key={r} className="chip accent" onClick={() => onReport(r)}>
-              <Icon name="trophy" size={14} /> Round {r} report{r === round ? ' · so far' : ''}
+              <Icon name="trophy" size={14} /> Round {r}{r === round ? ' so far' : ' report'}
             </button>
           ))}
-        </div>
-      )}
+      </div>
 
       <div className="h2">Strength · tap for history</div>
       {exercises.length === 0 ? (
@@ -136,7 +131,7 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
                   {s.skipped ? `${fmtDate(s.startedAt)} · Skipped` : `${fmtDate(s.startedAt)} · ${st.minutes} min · ${st.sets} sets`}
                 </div>
               </span>
-              <span className="faint" style={{ fontSize: 13 }}>Edit</span>
+              <span className="minibtn">Edit</span>
             </button>
           );
         })

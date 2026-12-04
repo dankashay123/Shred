@@ -41,11 +41,3 @@ export function restTrend(sessions: Session[], key: string): RestTrend | null {
     shortLoss: avgOf(withLoss.filter((p) => p.rest < split).map((p) => p.loss!)),
   };
 }
-
-/** Countdown in the page title while resting (seen in Safari tabs and the app switcher label). */
-export function restTitle(left: number | null) {
-  if (typeof document === 'undefined') return;
-  if (left == null) { document.title = 'Shred'; return; }
-  const s = Math.max(0, Math.ceil(left));
-  document.title = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} rest · Shred`;
-}

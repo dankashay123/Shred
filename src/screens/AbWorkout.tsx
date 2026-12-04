@@ -1,4 +1,3 @@
-import { restTitle } from '../lib/rest-trend';
 import { useEffect, useRef, useState } from 'react';
 import { AB_EXERCISES, AB_TOTAL, AB_WORKOUTS, circuitTime, exOf, type AbExercise } from '../data/abs';
 import { abStats, deleteAb, lastAbSets, saveAb, type AbSession, type AbSet } from '../lib/abs';
@@ -129,9 +128,7 @@ function Straight({ s, all, save, timer, setTimer, cursor, setCursor, head, fini
 
   const allDone = idx < 0;
   const elapsed = formatClock((Date.now() - s.startedAt) / 1000);
-  const restLeft = timer?.kind === 'rest' ? Math.ceil(left) : null;
-  useEffect(() => { restTitle(restLeft); }, [restLeft]);
-  useEffect(() => () => restTitle(null), []);
+
 
   if (timer?.kind === 'hold') {
     return (
@@ -203,6 +200,7 @@ function Straight({ s, all, save, timer, setTimer, cursor, setCursor, head, fini
                 <span className="faint">of {formatClock(timer.total)} · shake it out</span>
               </div>
               <div className="rb-btns">
+                <button aria-label="15 seconds less" onClick={() => { const total = Math.max(15, timer.total - 15); setTimer({ ...timer, endsAt: timer.endsAt - (timer.total - total) * 1000, total }); }}>−15</button>
                 <button aria-label="15 seconds more" onClick={() => setTimer({ ...timer, endsAt: timer.endsAt + 15000, total: timer.total + 15 })}>+15</button>
                 <button aria-label="Skip rest" onClick={() => setTimer(null)}><Icon name="skip" size={16} /></button>
               </div>
