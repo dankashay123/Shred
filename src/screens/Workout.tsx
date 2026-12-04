@@ -8,10 +8,11 @@ import { restBefore } from '../lib/rest-trend';
 import { LIGHTER, READY_ROWS, deloadSets, isDeloadWeek, isRoughDay, type Level, type Readiness } from '../lib/readiness';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
-import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
+import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, keepAwake, unlockAudio } from '../lib/feedback';
 import { Icon } from '../components/Icon';
+import { PlateChips } from '../components/ToolsSheet';
 import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
 import { exerciseHistory, plateauOf } from '../lib/history';
 import { Ring } from '../components/Ring';
@@ -96,11 +97,20 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const step = stepFor(equip, gear);
   const nextLoad = (v: number, dir: 1 | -1) => stepLoad(v, dir, equip, gear, bar);
 
+  // Starting weight you set when planning this round, until you've logged the lift in it.
+  const planned = useMemo(() => {
+    const rp = settings.roundPlan;
+    if (!rp || rp.round !== roundOf(session) || perfKey !== ex.id || rp.weights[ex.id] == null) return null;
+    const done = history.some((s) => s.id !== id && roundOf(s) === rp.round && s.sets.some((x) => isExercise(x, perfKey)));
+    return done ? null : rp.weights[ex.id];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.roundPlan, history, perfKey, ex.id, id]);
   const suggestion = useMemo(() => {
     const s = suggestWeight(history, perfKey, ex.reps, id, step);
-    return s ? { ...s, weight: snap(s.weight * lighten) } : null;
+    if (planned != null && s) return { ...s, weight: snap(planned * lighten), bumped: false, planned: true };
+    return s ? { ...s, weight: snap(s.weight * lighten), planned: false } : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [history, perfKey, ex.reps, id, gear, bar, lighten]);
+  }, [history, perfKey, ex.reps, id, gear, bar, lighten, planned]);
   /** Starting weight for a swap you have no history on, scaled from the original lift. */
   const swapInfo = useMemo(() => swapOptions(ex.id, ex.name), [ex.id, ex.name]);
   const baseWeight = useMemo(() => suggestWeight(history, ex.id, ex.reps, id)?.weight ?? null, [history, ex.id, ex.reps, id]);
@@ -464,7 +474,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
               <span>{advice.why} → <b>{advice.weight} lb</b> for set {setNum}</span>
             </div>
           )}
-          {!exDone && beat && !dropHere && (
+          {!exDone && beat && !suggestion?.planned && !dropHere && (
             <div className="beat">
               <span className="eyebrow">Beat last time</span>
               <span>
@@ -481,7 +491,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
           )}
           <div className="hint">
             {logged.length > 0 ? null : suggestion ? (
-              suggestion.bumped ? <>Last time <b>{fmtSet(suggestion.basis)}</b> with 3+ reps left on 2 sets. Too light, so up a step: <b>{suggestion.weight} lb</b></> : <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
+              suggestion.planned ? <>Round {roundOf(session)} plan: <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}, from your best in the last round.</> : suggestion.bumped ? <>Last time <b>{fmtSet(suggestion.basis)}</b> with 3+ reps left on 2 sets. Too light, so up a step: <b>{suggestion.weight} lb</b></> : <>Last time <b>{fmtSet(suggestion.basis)}</b>{suggestion.basis.rir != null ? ` (${effortLabel(suggestion.basis.rir).toLowerCase()})` : ''} → suggested <b>{suggestion.weight} lb</b> for {fmtRange(ex.reps)}</>
             ) : swapEstimate ? (
               <>No history on this one yet. From your {ex.name}, try about <b>{swapEstimate} lb</b> for {fmtRange(ex.reps)}, then let the next-set advice adjust it.</>
             ) : (
@@ -813,7 +823,7 @@ function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number;
   return (
     <div className="platebar">
       <span>{oneSide ? 'Load:' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
-      {m.perSide.map((p, i) => <span key={i} className={`plate p${String(p).replace('.', '')}`}>{p}</span>)}
+      <PlateChips perSide={m.perSide} />
       {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
     </div>
   );

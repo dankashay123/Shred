@@ -77,19 +77,16 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
       </div>
 
       {(!bw || editBw) && (
-        <div className="card stack">
-          <div>
-            <div style={{ fontWeight: 600 }}>Your body weight</div>
-            <div className="muted" style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.4 }}>
-              Every target in the plan is grams per pound of body weight. Update it as you lean out.
-            </div>
+        <div className="card bwline">
+          <div className="muted" style={{ fontSize: 13, lineHeight: 1.4 }}>
+            {bw ? 'Update your body weight.' : 'Enter your body weight to set your targets.'} Weighing in on Progress › Body updates it too.
           </div>
-          <div className="row">
-            <input className="textin" inputMode="decimal" placeholder={bw ? String(bw) : 'e.g. 185'} value={bwDraft}
+          <div className="row" style={{ gap: 8, marginTop: 10 }}>
+            <input className="textin" inputMode="decimal" placeholder={bw ? String(bw) : 'e.g. 185'} value={bwDraft} autoFocus={!!bw}
               onChange={(e) => setBwDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveBw()} />
             <span className="muted">lb</span>
+            <button className="btn sm" style={{ width: 'auto', padding: '0 18px' }} onClick={saveBw}>Save</button>
           </div>
-          <button className="btn sm" onClick={saveBw}>Save</button>
         </div>
       )}
 
@@ -100,6 +97,7 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
           </button>
         ))}
       </div>
+      <p className="faint segnote">{PHASE_NOTES[phase][day]}</p>
 
       {t && (
         <div className="hero" style={{ marginTop: 14 }}>
@@ -127,8 +125,6 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
           )}
         </div>
       )}
-
-      <p className="prose" style={{ fontSize: 13.5, marginTop: 12 }}>{PHASE_NOTES[phase][day]}</p>
 
       {settings.showSupps && caffeinePlanned > 0 && (
         <div className={`banner ${caffeineTaken > 400 ? 'warn' : ''}`}>
@@ -167,10 +163,11 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
         return (
           <div key={m.key} className={`card meal ${done ? 'done' : ''} ${m.supp ? 'supp' : ''}`}>
             <div className="spread" style={{ alignItems: 'flex-start' }}>
-              <button style={{ flex: 1, textAlign: 'left' }} onClick={() => setOpenMeal(openMeal === m.key ? null : m.key)}>
+              <button style={{ flex: 1, textAlign: 'left' }} onClick={() => (done ? setOpenMeal(openMeal === m.key ? null : m.key) : toggleMeal(m.key))}>
                 <div className="display" style={{ fontSize: 20 }}>{m.title}</div>
                 {m.when && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{m.when}</div>}
                 {!m.supp && mealMacros(m.key).kcal > 0 && <div className="faint" style={{ fontSize: 11.5, marginTop: 3, fontFamily: 'var(--mono)' }}>≈ {macroLine(mealMacros(m.key))}</div>}
+                <div className="mealhint">{done ? (collapsed ? 'Eaten · tap to show' : 'Eaten · tap to hide') : 'Tap to mark eaten'}</div>
               </button>
               <button className={`check ${done ? 'on' : ''}`} aria-label={`Mark ${m.title} ${done ? 'not done' : 'done'}`} onClick={() => toggleMeal(m.key)}>
                 <Icon name="check" size={20} stroke={3} />
@@ -198,9 +195,8 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
       })}
 
       {sample && (
-        <p className="faint" style={{ fontSize: 12.5, lineHeight: 1.5, marginTop: 16 }}>
-          The PDF's own totals for this sample day: {sample.kcal.toLocaleString()} kcal · {sample.p} g protein · {sample.c} g carbs · {sample.f} g fat.
-          They were written for one body weight, so your targets above are the ones to hit. Adjust portions to match.
+        <p className="faint" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 14 }}>
+          Plan's sample day: {sample.kcal.toLocaleString()} kcal · {sample.p}p · {sample.c}c · {sample.f}f. Scale portions to your targets above.
         </p>
       )}
 
@@ -213,10 +209,12 @@ export function Fuel({ sessions, settings }: { sessions: Session[]; settings: Se
           </div>
           <button className={`toggle ${settings.showSupps ? 'on' : ''}`} aria-label="Show supplements" onClick={() => saveSettings({ showSupps: !settings.showSupps })} />
         </div>
-        <div className="banner warn" style={{ margin: 0 }}>
-          <Icon name="alert" />
-          <div style={{ fontSize: 13 }}>{SUPPLEMENT_NOTE}</div>
-        </div>
+        {settings.showSupps && (
+          <div className="banner warn" style={{ margin: 0 }}>
+            <Icon name="alert" />
+            <div style={{ fontSize: 13 }}>{SUPPLEMENT_NOTE}</div>
+          </div>
+        )}
       </div>
 
       <FoodSheet open={adding} onClose={() => setAdding(false)} onAdd={(e) => void saveLog({ foods: [...foods, e] })} />

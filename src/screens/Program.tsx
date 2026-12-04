@@ -152,7 +152,7 @@ function ShredView({ sessions, round, track, onEdit, onGuide }: {
         })}
       </div>
 
-      <p className="faint" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>Tap any exercise for form cues. Open a workout to edit it.</p>
+      <p className="faint" style={{ fontSize: 12.5, textAlign: 'center', marginTop: 10 }}>Tap a workout to see its exercises. Tap an exercise for form cues.</p>
       {edits > 0 && (
         <button className="btn sm ghost" style={{ marginTop: 6 }} onClick={async () => {
           if (!confirm(`Undo your edits to ${edits} workout${edits === 1 ? '' : 's'} and go back to the original 6 weeks?`)) return;
