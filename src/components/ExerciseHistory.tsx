@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { prEvents } from '../lib/prwall';
+import { sharePr } from '../lib/prshare';
 import { db, getSettings, type Session, type SetLog } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { StandingLine } from './Standards';
@@ -14,31 +16,67 @@ import { Icon } from './Icon';
 const fmtDate = (t: number, y = false) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(y ? { year: 'numeric' } : {}) });
 const setText = (x: SetLog) => `${x.weight || 'BW'} × ${x.reps}${x.stages?.length ? ` → ${x.stages.map((s) => `${s.weight || 'BW'}×${s.reps}`).join(' → ')}` : ''}`;
 
-function Chart({ points }: { points: HistPoint[] }) {
+/**
+ * Estimated max over time. PRs are gold. Drag across it to read any session.
+ */
+function Chart({ points, prIds }: { points: HistPoint[]; prIds: Set<number> }) {
+  const [pick, setPick] = useState<number | null>(null);
   if (points.length < 2) return null;
-  const W = 340, H = 150, L = 34, R = 8, T = 10, B = 22;
+  const W = 340, H = 170, L = 34, R = 10, T = 30, B = 22;
   const vals = points.map((p) => p.e1);
   const lo = Math.floor((Math.min(...vals) * 0.97) / 5) * 5, hi = Math.ceil((Math.max(...vals) * 1.02) / 5) * 5;
   const t0 = points[0].session.startedAt, t1 = points[points.length - 1].session.startedAt;
   const x = (t: number) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
   const y = (v: number) => T + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - T - B);
-  const best = Math.max(...vals);
-  const line = points.map((p) => `${x(p.session.startedAt)},${y(p.e1)}`).join(' ');
+  const pts = points.map((p) => [x(p.session.startedAt), y(p.e1)] as const);
+  const line = pts.map((q) => q.join(',')).join(' ');
+  const area = `${L},${H - B} ${line} ${pts[pts.length - 1][0]},${H - B}`;
+  const sel = pick != null ? points[pick] : null;
+  const scrub = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    let best = 0;
+    pts.forEach((q, i) => { if (Math.abs(q[0] - px) < Math.abs(pts[best][0] - px)) best = i; });
+    if (best !== pick) setPick(best);
+  };
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="histchart" role="img" aria-label="Estimated max over time">
-      {[lo, (lo + hi) / 2, hi].map((v) => (
-        <g key={v}>
-          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.06)" />
-          <text x={L - 6} y={y(v) + 3.5} textAnchor="end">{Math.round(v)}</text>
-        </g>
-      ))}
-      <text x={L} y={H - 4}>{fmtDate(t0)}</text>
-      <text x={W - R} y={H - 4} textAnchor="end">{fmtDate(t1)}</text>
-      <polyline points={line} fill="none" stroke="#d4c8ff" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 5px rgba(167,139,250,0.7))' }} />
-      {points.map((p) => (
-        <circle key={p.session.id} cx={x(p.session.startedAt)} cy={y(p.e1)} r={p.e1 === best ? 4.5 : 2.6} fill={p.e1 === best ? '#d4c8ff' : '#8b889e'} />
-      ))}
-    </svg>
+    <div className="liftchart">
+      <div className="lc-read">
+        {sel ? (
+          <><b>{Math.round(sel.e1)} lb</b><span>{fmtDate(sel.session.startedAt, true)} · best {sel.best ? setText(sel.best) : '—'}{prIds.has(sel.session.id!) ? ' · PR' : ''}</span></>
+        ) : (
+          <><b className="faint" style={{ fontWeight: 400 }}>Estimated max</b><span>Drag across the chart to read a session</span></>
+        )}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="histchart" role="img" aria-label="Estimated max over time"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); scrub(e); }} onPointerMove={(e) => e.buttons && scrub(e)} onPointerUp={() => setPick(null)} onPointerCancel={() => setPick(null)}>
+        <defs>
+          <linearGradient id="lcfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="rgba(167,139,250,0.32)" /><stop offset="1" stopColor="rgba(167,139,250,0)" /></linearGradient>
+        </defs>
+        {[lo, (lo + hi) / 2, hi].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.06)" />
+            <text x={L - 6} y={y(v) + 3.5} textAnchor="end">{Math.round(v)}</text>
+          </g>
+        ))}
+        <text x={L} y={H - 4}>{fmtDate(t0)}</text>
+        <text x={W - R} y={H - 4} textAnchor="end">{fmtDate(t1)}</text>
+        <polygon points={area} fill="url(#lcfill)" className="lc-area" />
+        <polyline className="sparkline" pathLength={1} points={line} fill="none" stroke="#d4c8ff" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 5px rgba(167,139,250,0.7))' }} />
+        {points.map((p, i) => prIds.has(p.session.id!) ? (
+          <g key={p.session.id} className="lc-pr" style={{ animationDelay: `${0.4 + (i / points.length) * 0.8}s` }}>
+            <circle cx={pts[i][0]} cy={pts[i][1]} r={7} fill="none" stroke="rgba(255,212,121,0.45)" />
+            <circle cx={pts[i][0]} cy={pts[i][1]} r={3.6} fill="#ffd479" />
+          </g>
+        ) : <circle key={p.session.id} cx={pts[i][0]} cy={pts[i][1]} r={2.4} fill="#8b889e" />)}
+        {sel && (
+          <g pointerEvents="none">
+            <line x1={pts[pick!][0]} x2={pts[pick!][0]} y1={T - 6} y2={H - B} stroke="rgba(212,200,255,0.5)" strokeDasharray="3 3" />
+            <circle cx={pts[pick!][0]} cy={pts[pick!][1]} r={6} fill="#020203" stroke="#fff" strokeWidth="2" />
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }
 
@@ -62,7 +100,13 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
 }) {
   const [edit, setEdit] = useState<{ sid: number; idx: number } | null>(null);
   const settings = useLiveQuery(() => getSettings(), []);
-  const points = exerciseHistory(sessions, exKey);
+  const [span, setSpan] = useState<0 | 42 | 84>(0);
+  const allPoints = exerciseHistory(sessions, exKey);
+  const points = allPoints;
+  const shown = span ? allPoints.filter((p) => p.session.startedAt > Date.now() - span * 864e5) : allPoints;
+  const prs = useMemo(() => prEvents(sessions).filter((e) => e.key === exKey), [sessions, exKey]);
+  const prIds = useMemo(() => new Set(sessions.filter((s) => prs.some((e) => s.sets.includes(e.set))).map((s) => s.id!)), [sessions, prs]);
+  const [sharing, setSharing] = useState<number | null>(null);
   const plateau = plateauOf(points, exerciseId);
   const rt = restTrend(sessions, exKey);
   const all = points.flatMap((p) => p.sets.filter((x) => x.weight > 0 && x.reps > 0));
@@ -96,7 +140,34 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
             <div><div className="eyebrow">Change</div><div className="v">{points.length > 1 ? `${last.e1 >= first.e1 ? '+' : '−'}${Math.abs(Math.round(((last.e1 - first.e1) / first.e1) * 100))}` : '—'}<small>%</small></div></div>
           </div>
           <StandingLine exKey={exKey} e1={Math.max(...points.filter((p) => p.session.startedAt > Date.now() - 56 * 864e5).map((p) => p.e1), 0) || last.e1} settings={settings} />
-          <Chart points={points} />
+          {allPoints.length > 3 && (
+            <div className="seg mini" style={{ alignSelf: 'flex-start' }}>
+              {([[0, 'All'], [84, '12 wk'], [42, '6 wk']] as const).map(([d, l]) => <button key={d} className={span === d ? 'on' : ''} onClick={() => setSpan(d)}>{l}</button>)}
+            </div>
+          )}
+          <Chart key={span} points={shown.length >= 2 ? shown : allPoints} prIds={prIds} />
+          {prs.length > 0 && (
+            <div>
+              <div className="spread" style={{ marginBottom: 8 }}>
+                <span className="eyebrow">PRs on this lift · {prs.length}</span>
+                <span className="faint" style={{ fontSize: 12 }}>Tap the image icon to share</span>
+              </div>
+              <div className="prlist">
+                {prs.map((e) => (
+                  <div key={e.at} className="prline">
+                    <span className="medal sm"><Icon name="trophy" size={12} /></span>
+                    <span className="d">{fmtDate(e.at, true)}</span>
+                    <b>{e.set.weight} × {e.set.reps}</b>
+                    <span className="g">+{(((e.to - e.from) / e.from) * 100).toFixed(1)}%</span>
+                    <button className="edicon" aria-label="Share this PR as an image" disabled={sharing === e.at} onClick={async () => {
+                      setSharing(e.at);
+                      try { await sharePr(e, allPoints.filter((p) => p.session.startedAt <= e.at + 864e5).map((p) => p.e1)); } finally { setSharing(null); }
+                    }}><Icon name="share" size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {plateau && <PlateauCard p={plateau} />}
           {rt && (
             <div className="card resttrend">

@@ -95,7 +95,8 @@ export interface Settings {
   restByLift: Record<string, number>; // seconds you set yourself for a lift (by slug)
   deloadWeek?: number; // Monday of the week you chose to deload
   restNotice?: boolean; // show rest end time on the lock screen
-  weekSeen?: string; // "round:week" of the last week-complete moment you've seen
+  weekSeen?: string;
+  previewSeen?: string; // "round:week" whose preview you've closed // "round:week" of the last week-complete moment you've seen
   roundPlan?: { round: number; weights: Record<string, number> }; // starting weights you set for a new round (by exercise id)
   favSwaps: string[]; // swap options you've starred: listed first everywhere
   backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken

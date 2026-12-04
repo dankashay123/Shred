@@ -16,6 +16,7 @@ import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
 import { Ring } from '../components/Motion';
 import { WeekComplete } from '../components/WeekComplete';
+import { WeekPreviewCard } from '../components/WeekPreview';
 import { RoundPlanSheet } from '../components/RoundPlanSheet';
 import { ToolsSheet } from '../components/ToolsSheet';
 import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
@@ -69,6 +70,11 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
     if (!last || last.week !== w || Date.now() - last.finishedAt! > 864e5) return null;
     return settings.weekSeen === `${round}:${w}` ? null : w;
   })();
+  // Start of a week (nothing done in it yet, and you've trained before): preview it until closed.
+  const showPreview = !isCustom && !pos.finished && !active && doneWeek == null
+    && !week.workouts.some((w) => pos.doneSet.has(key(pos.week, w.index)))
+    && sessions.some((s) => s.finishedAt && !s.skipped)
+    && settings.previewSeen !== `${round}:${pos.week}`;
   const [review, setReview] = useState(false);
   const seen = useLiveQuery(() => getReviewSeen(), []);
   const rvWeek = defaultReviewWeek();
@@ -165,6 +171,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
         </div>
       )}
 
+      {showPreview && <WeekPreviewCard sessions={sessions} week={pos.week} onClose={() => void saveSettings({ previewSeen: `${round}:${pos.week}` })} />}
       <div className="banners">
       {!isStandalone() && (
         <div className="banner slim warn">
@@ -233,7 +240,7 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
 
       <div className="h2 spread">
         <span>{isCustom ? 'Cycle' : 'Week'} {pos.week}</span>
-        <span className="muted row" style={{ fontSize: 15, gap: 8 }}>{!isCustom && <Ring value={pos.doneCount} max={pos.total} />}{isCustom ? `${pos.doneCount} done` : `${pos.doneCount}/${pos.total}`}</span>
+        <span className="muted" style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>{!isCustom && <Ring value={pos.doneCount} max={pos.total} />}{isCustom ? `${pos.doneCount} done` : `${pos.doneCount}/${pos.total}`}</span>
       </div>
       <div className="weekgrid">
         {week.workouts.map((w) => {
