@@ -15,6 +15,7 @@ import { Icon } from '../components/Icon';
 import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
 import { isDue } from '../lib/checkin';
 import { Ring } from '../components/Motion';
+import { WeekComplete } from '../components/WeekComplete';
 import { RoundPlanSheet } from '../components/RoundPlanSheet';
 import { ToolsSheet } from '../components/ToolsSheet';
 import { ReviewSheet, getReviewSeen } from '../components/ReviewSheet';
@@ -60,6 +61,14 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const [ciOpen, setCiOpen] = useState(false);
   const [tools, setTools] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  // Just finished every workout of a week (within the last day)? Mark the moment once.
+  const doneWeek = (() => {
+    if (isCustom || pos.finished || active || pos.week < 2) return null;
+    const w = pos.week - 1;
+    const last = finished.filter((s) => !s.skipped).sort((a, b) => b.finishedAt! - a.finishedAt!)[0];
+    if (!last || last.week !== w || Date.now() - last.finishedAt! > 864e5) return null;
+    return settings.weekSeen === `${round}:${w}` ? null : w;
+  })();
   const [review, setReview] = useState(false);
   const seen = useLiveQuery(() => getReviewSeen(), []);
   const rvWeek = defaultReviewWeek();
@@ -82,6 +91,11 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           <div className="chip">{isCustom ? (week.dropset ? 'Own program · Dropsets' : 'Own program') : week.phase === 1 ? 'Phase 1' : 'Phase 2 · Dropsets'}</div>
         </div>
       </div>
+      {doneWeek != null && (
+        <WeekComplete sessions={sessions} round={round} week={doneWeek}
+          onGo={() => { void saveSettings({ weekSeen: `${round}:${doneWeek}` }); onStart(pos.week, pos.workout); }}
+          onLater={() => void saveSettings({ weekSeen: `${round}:${doneWeek}` })} />
+      )}
       <ToolsSheet open={tools} onClose={() => setTools(false)} />
       <RoundPlanSheet open={planOpen} onClose={() => setPlanOpen(false)} sessions={sessions} round={round}
         onStart={(weights) => { setPlanOpen(false); void saveSettings({ round: round + 1, track: 'shred', roundPlan: { round: round + 1, weights } }); }} />

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { exportCsv } from '../lib/csv';
+import { askNotice, noticeAllowed } from '../lib/restnotice';
 import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
 import { PhotoLockCard } from '../components/PhotoLock';
@@ -50,6 +51,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         </div>
         <button className={`toggle ${settings.sound ? 'on' : ''}`} aria-label="Timer sounds" onClick={() => saveSettings({ sound: !settings.sound })} />
       </div>
+      <LockScreenCard on={!!settings.restNotice} />
 
       <div className="h2">Your data</div>
       <CloudCard />
@@ -125,6 +127,31 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
       }}><Icon name="trash" size={18} /> Erase all data</button>
 
       <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 30 }}>Shred · personal build · your data stays on this phone and your own backups</p>
+    </div>
+  );
+}
+
+/** Rest end time on the lock screen, via a silent notification when you lock mid-rest. */
+function LockScreenCard({ on }: { on: boolean }) {
+  const [note, setNote] = useState<string | null>(null);
+  const live = on && noticeAllowed();
+  const toggle = async () => {
+    if (live) { await saveSettings({ restNotice: false }); setNote(null); return; }
+    const p = await askNotice();
+    if (p === 'granted') { await saveSettings({ restNotice: true }); setNote('On. Lock your phone during a rest to see it.'); }
+    else if (p === 'unsupported') setNote('Add Shred to your Home Screen first (Share › Add to Home Screen), then open it from there. iPhone only allows this for installed apps.');
+    else setNote('Notifications are off for Shred. Turn them on in iPhone Settings › Notifications › Shred, then try again.');
+  };
+  return (
+    <div className="card stack">
+      <div className="spread">
+        <div>
+          <div style={{ fontWeight: 600 }}>Rest time on lock screen</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Lock your phone mid-rest and a silent notice shows when it ends, e.g. "Rest ends at 4:32" with your next set</div>
+        </div>
+        <button className={`toggle ${live ? 'on' : ''}`} aria-label="Rest time on lock screen" onClick={() => void toggle()} />
+      </div>
+      {note && <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
     </div>
   );
 }

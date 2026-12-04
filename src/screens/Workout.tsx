@@ -11,8 +11,10 @@ import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/p
 import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, capacity, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, haptic, keepAwake, unlockAudio } from '../lib/feedback';
+import { clearRestNotice, endsAtText, showRestNotice } from '../lib/restnotice';
 import { Icon } from '../components/Icon';
 import { PlateChips } from '../components/ToolsSheet';
+import { Barbell } from '../components/Barbell';
 import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
 import { exerciseHistory, plateauOf } from '../lib/history';
 import { Ring } from '../components/Ring';
@@ -157,6 +159,18 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const finishing = useRef<number | null>(null);
   const [pr, setPr] = useState<{ at: number; text: string } | null>(null);
   const [restFlash, setRestFlash] = useState(0);
+  // Lock screen: when the app goes to the background mid-rest, post when the rest ends.
+  const restInfo = useRef<{ endsAt: number; body: string } | null>(null);
+  useEffect(() => {
+    const on = () => {
+      const r = restInfo.current;
+      if (document.visibilityState === 'hidden' && r && settings.restNotice) void showRestNotice(r.endsAt, r.body);
+      else void clearRestNotice();
+    };
+    document.addEventListener('visibilitychange', on);
+    window.addEventListener('pagehide', on);
+    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('pagehide', on); void clearRestNotice(); };
+  }, [settings.restNotice]);
   useEffect(() => { if (!pr) return; const h = setTimeout(() => setPr(null), 2200); return () => clearTimeout(h); }, [pr]);
   useEffect(() => { if (!restFlash) return; const h = setTimeout(() => setRestFlash(0), 1200); return () => clearTimeout(h); }, [restFlash]);
 
@@ -173,6 +187,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
       lastCue.current = null;
       if (settings.sound) cue.go();
       if (remaining > -2) setRestFlash(Date.now());
+      void clearRestNotice();
       // Came back after the rest ran out (the phone pauses the app in the background): say how long ago.
       if (t.kind === 'rest' && remaining < -5) setLate({ by: Math.round(-remaining), at: Date.now() });
       void endTimer();
@@ -369,6 +384,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   // ---------- rest bar (sits above the Log set button) ----------
   const restT = session.timer ?? null; // the pause timer returned above; older saved timers show as rest too
   let restBar: JSX.Element | null = null;
+  restInfo.current = null;
   if (restT) {
     const t = restT;
     const last = session.sets[session.sets.length - 1];
@@ -383,6 +399,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     const showSame = last && isExercise(last, perfKey) && (weight !== last.weight || reps !== last.reps);
     const own = key ? settings.restByLift[key] : undefined;
     const left = Math.max(0, remaining);
+    restInfo.current = { endsAt: t.endsAt, body: `Next: ${perfName}, set ${Math.min(setNum, ex.sets)} of ${ex.sets}${weight ? ` · ${weight} lb` : ''}` };
     restBar = (
       <div className={`restbar ${left <= 3.5 ? 'ending' : ''}`}>
         <div className="fill" style={{ width: `${(1 - left / t.total) * 100}%` }} />
@@ -390,7 +407,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
           <div className="rb-clock">
             <span className="eyebrow">Rest</span>
             <b className={left <= 3.5 ? 'pulse' : ''}>{formatClock(left)}</b>
-            <span className="faint">of {formatClock(t.total)}{t.kind === 'rest' && t.why ? ` · ${t.why}` : ''}</span>
+            <span className="faint">ends {endsAtText(t.endsAt)}{t.kind === 'rest' && t.why ? ` · ${t.why}` : ''}</span>
           </div>
           <div className="rb-btns">
             <button aria-label="15 seconds less" onClick={() => adjust(-15)}>−15</button>
@@ -840,10 +857,13 @@ const plateText = (w: number, bar: number, plates: number[]) => {
 function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number; plates: number[]; oneSide?: boolean }) {
   const m = plateMath(oneSide ? weight * 2 : weight, bar, plates);
   return (
-    <div className="platebar">
-      <span>{oneSide ? 'Load:' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side:' : ''}` : 'Each side:'}</span>
-      <PlateChips perSide={m.perSide} />
-      {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
+    <div className="platebar live">
+      <Barbell perSide={m.perSide} size={34} oneSide={oneSide} />
+      <div className="pb-text">
+        <span>{oneSide ? 'Load' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side' : ''}` : 'Each side'}</span>
+        <span className="pb-chips">{m.perSide.length ? <PlateChips perSide={m.perSide} /> : <b className="faint">{bar ? 'empty bar' : 'no plates'}</b>}</span>
+        {!m.exact && <span style={{ color: 'var(--gold)' }}>closest {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
+      </div>
     </div>
   );
 }
