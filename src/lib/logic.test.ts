@@ -622,3 +622,22 @@ describe('time under tension', () => {
     expect(rushed([6, 8], 8, 5)).toBe(false);
   });
 });
+
+import { restBefore, restTrend } from './rest-trend';
+describe('rest trend', () => {
+  it('measures rest between sets of the same lift', () => {
+    const prev = { exerciseId: 'a', name: 'A', set: 1, weight: 100, reps: 10, at: 0 };
+    expect(restBefore(prev, { exerciseId: 'a', at: 200000 }, 120000)).toBe(120);
+    expect(restBefore(prev, { exerciseId: 'b', at: 200000 })).toBeUndefined();
+    expect(restBefore(undefined, { exerciseId: 'a', at: 1 })).toBeUndefined();
+  });
+  it('compares rep loss after long and short rests', () => {
+    const set = (n: number, reps: number, rest?: number) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: n, weight: 135, reps, at: n, ...(rest ? { rest } : {}) });
+    const ses = (sets: ReturnType<typeof set>[]) => ({ week: 1, workout: 1, startedAt: 0, finishedAt: 1, swaps: {}, cursor: 0, timer: null, drop: null, sets });
+    const all = [ses([set(1, 10), set(2, 9, 180), set(3, 8, 180)]), ses([set(1, 10), set(2, 7, 60), set(3, 5, 60)]), ses([set(1, 10), set(2, 9, 200), set(3, 6, 50)])];
+    const t = restTrend(all, 'bench-press')!;
+    expect(t.sets).toBe(6);
+    expect(t.longLoss!).toBeLessThan(t.shortLoss!);
+    expect(restTrend([ses([set(1, 10)])], 'bench-press')).toBeNull();
+  });
+});

@@ -32,6 +32,7 @@ export interface WeekReview {
   foodDays: number; // days with anything logged
   proteinDays: number; // days at 90%+ of the protein target
   checkedIn: boolean;
+  notes: { at: number; text: string }[];
   empty: boolean;
 }
 
@@ -88,6 +89,7 @@ export function weekReview(
     wins: { won: results.filter((r) => r.change! > 0.5).length, of: results.length },
     weight, foodDays, proteinDays,
     checkedIn: d.checkins.some((c) => inWeek(c.at)),
+    notes: wk.filter((s) => s.note).map((s) => ({ at: s.startedAt, text: s.note! })),
     empty: !wk.length && !abs && !foodDays && !d.body.some((e) => inWeek(e.at)),
   };
 }

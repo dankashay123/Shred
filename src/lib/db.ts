@@ -12,6 +12,7 @@ export interface SetLog {
   at: number;
   rir?: number; // effort: reps left in the tank (0 = failure, 3 = 3+)
   dur?: number; // seconds the set took (end of rest → logged)
+  rest?: number; // seconds rested before this set (after the same lift's previous set)
 }
 
 export type Timer =
@@ -35,6 +36,7 @@ export interface Session {
   skipped?: boolean; // marked done without training
   skippedEx?: string[]; // exercises skipped in this workout
   setStartedAt?: number; // when the current set's clock started (rest ended)
+  note?: string; // one-line note about the workout
   plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 

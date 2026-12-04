@@ -4,6 +4,7 @@ import { swapOptions } from '../data/alternatives';
 import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
 import { paceOf, usualMinutes } from '../lib/pace';
 import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
+import { restBefore, restTitle } from '../lib/rest-trend';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
@@ -152,6 +153,11 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, session.timer]);
 
+  // Rest countdown in the page title, so it shows outside the app where iOS allows.
+  const restLeft = session.timer && session.timer.kind !== 'pause' ? Math.ceil(remaining) : null;
+  useEffect(() => { restTitle(restLeft); }, [restLeft]);
+  useEffect(() => () => restTitle(null), []);
+
   async function endTimer() {
     if (!session.timer) return;
     // Rest over: the next set's clock starts now (a dropset pause keeps its set's clock).
@@ -168,7 +174,8 @@ export function Workout({ session, history, settings, onMinimize, onFinished }: 
   async function commit(raw: SetLog) {
     unlockAudio();
     const dur = setSeconds(session.setStartedAt, raw.at);
-    const log = dur ? { ...raw, dur } : raw;
+    const rest = restBefore(session.sets[session.sets.length - 1], raw, session.setStartedAt);
+    const log = { ...raw, ...(dur ? { dur } : {}), ...(rest ? { rest } : {}) };
     const sets = [...session.sets, log];
     const count = (e: Exercise) => sets.filter((s) => s.exerciseId === e.id).length;
     let cursor = session.cursor;

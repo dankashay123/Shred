@@ -1067,3 +1067,9 @@ textarea.textin { font-family: var(--body); }
 .rb-clock b::before { content: 'Rest '; font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); vertical-align: middle; margin-right: 6px; }
 .rb-extra { padding: 0 10px 8px 14px; }
 .rb-extra .chip { padding: 5px 10px; font-size: 10px; }
+.restbar.abs { border-color: rgba(159, 216, 255, 0.35); background: linear-gradient(135deg, rgba(11, 74, 110, 0.6), rgba(6, 31, 51, 0.8)); box-shadow: 0 0 28px -12px rgba(159, 216, 255, 0.5); }
+.restbar.abs .fill { background: linear-gradient(90deg, rgba(159, 216, 255, 0.08), rgba(159, 216, 255, 0.26)); }
+.restbar.abs.ending { border-color: #9fd8ff; }
+.notebox { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.daynote { font-size: 12.5px; color: var(--ink); opacity: 0.85; margin-top: 4px; font-style: italic; }
+.resttrend b.num { font-family: var(--mono); font-weight: 500; font-size: 13px; }

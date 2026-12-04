@@ -1,5 +1,6 @@
 import { labelFor, workoutOf } from '../lib/plan';
-import type { Session } from '../lib/db';
+import { db, type Session } from '../lib/db';
+import { useState } from 'react';
 import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { shareCard } from '../lib/shareCard';
@@ -17,6 +18,8 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
   const results = workoutResults(session, all);
   const compared = results.filter((r) => r.change != null);
   const wins = compared.filter((r) => r.change! > 0.5);
+  const [note, setNote] = useState(session.note ?? '');
+  const saveNote = () => { const n = note.trim(); if (n !== (session.note ?? '')) void db.sessions.update(session.id!, { note: n || undefined }); };
   return (
     <div className="wk">
       <div className="wk-body">
@@ -29,6 +32,11 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
           <div className="stat"><div className="eyebrow">Reps</div><div className="v">{session.sets.reduce((a, x) => a + x.reps, 0)}</div></div>
           <div className="stat"><div className="eyebrow">Sets</div><div className="v">{st.sets}</div></div>
           <div className="stat"><div className="eyebrow">Volume</div><div className="v">{st.volume.toLocaleString()}<small>lb</small></div></div>
+        </div>
+        <div className="notebox">
+          <span className="eyebrow">Workout note</span>
+          <input className="textin" maxLength={140} placeholder="e.g. Left shoulder tight. Gym packed." value={note}
+            onChange={(e) => setNote(e.target.value)} onBlur={saveNote} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
         </div>
         {compared.length > 0 && (
           <div className={`wins ${wins.length === compared.length ? 'all' : ''}`}>
@@ -82,7 +90,7 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
         <button className="btn sm ghost" style={{ marginBottom: 10 }} onClick={() => shareCard(session, prs, { won: wins.length, of: compared.length })}>
           <Icon name="share" size={18} /> Share card
         </button>
-        <button className="btn big" onClick={onClose}>Done</button>
+        <button className="btn big" onClick={() => { saveNote(); onClose(); }}>Done</button>
       </div>
     </div>
   );
