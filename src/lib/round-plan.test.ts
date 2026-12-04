@@ -53,3 +53,17 @@ describe('weekPreview', () => {
     expect(p.due.some((d) => d.id === ex.id)).toBe(true);
   });
 });
+
+describe('rep-range PRs', () => {
+  it('a heavier set in a range you have done counts, even without a new est. max', () => {
+    // 200x5 sets a high est. max; later 120x18 then 130x17 in the 16-20 range
+    const ev = prEvents([mk(1, 200, 5), mk(2, 120, 18), mk(3, 130, 17)]);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].kind).toBe('range');
+    expect(ev[0].bucket).toEqual([16, 20]);
+    expect(ev[0].prev).toEqual({ weight: 120, reps: 18 });
+  });
+  it('first time in a range is a baseline', () => {
+    expect(prEvents([mk(1, 200, 5), mk(2, 120, 18)])).toHaveLength(0);
+  });
+});

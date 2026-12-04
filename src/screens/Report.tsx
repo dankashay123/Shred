@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Session } from '../lib/db';
 import { buildReport, type Report as R } from '../lib/report';
-import { H, W, paintVoid, shareImage, spaced } from '../lib/shareCard';
+import { H, W, shareImage, spaced } from '../lib/shareCard';
+import { paintHorizon } from '../lib/prshare';
+import { prEvents } from '../lib/prwall';
 import { Icon } from '../components/Icon';
 
 const sign = (n: number, d = 1) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n).toFixed(d)}`;
@@ -102,7 +104,7 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
         <div className="wk-foot">
           <button className="btn big" disabled={busy} onClick={async () => {
             setBusy(true);
-            try { await shareImage(await drawReport(r, withPhotos && photosOpen), `shred-round-${r.round}.png`); } finally { setBusy(false); }
+            try { await shareImage(await drawReport(r, withPhotos && photosOpen, prEvents(sessions).filter((e) => e.kind === 'max' && e.at >= r.start - 864e5 && e.at <= r.end + 864e5).length), `shred-round-${r.round}.png`); } finally { setBusy(false); }
           }}><Icon name="share" /> {busy ? 'Making image…' : 'Share report card'}</button>
         </div>
       )}
@@ -133,100 +135,113 @@ export function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: n
   ctx.restore();
 }
 
-export async function drawReport(r: R, withPhotos: boolean): Promise<Blob> {
+/** Text centered on `cx`, with letter spacing. */
+function spacedC(ctx: CanvasRenderingContext2D, text: string, cx: number, y: number, sp: number) {
+  const w = [...text].reduce((a, ch) => a + ctx.measureText(ch).width + sp, -sp);
+  const al = ctx.textAlign; ctx.textAlign = 'left'; spaced(ctx, text, cx - w / 2, y, sp); ctx.textAlign = al;
+}
+
+/**
+ * The round as a 4:5 image, in the same language as the PR card: a black hole circled by a
+ * ring of how much of the plan you did, the headline, four numbers, and the lifts that grew most.
+ */
+export async function drawReport(r: R, withPhotos: boolean, prs = 0): Promise<Blob> {
   await Promise.all(['800 40px Unbounded', '600 60px Unbounded', '200 100px Unbounded', '500 24px "JetBrains Mono"']
     .map((f) => document.fonts.load(f).catch(() => null)));
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
-  paintVoid(ctx, r.start);
-  const pad = 84;
-  const ink = '#ecebf3', mute = '#8b889e', hi = '#d4c8ff';
+  const pad = 72, ink = '#ecebf3', mute = '#8b889e', hi = '#d4c8ff', gold = '#ffd479', green = '#8ef0b5';
+  const photos = withPhotos && !!r.photos;
+  const cx = W / 2, cy = photos ? 250 : 320, hr = photos ? 72 : 100;
+  paintHorizon(ctx, cx, cy, hr, r.start);
 
-  ctx.fillStyle = ink;
-  ctx.font = '800 38px Unbounded';
-  spaced(ctx, 'SHRED', pad, 130, 14);
-  ctx.fillStyle = mute;
-  ctx.font = '500 24px "JetBrains Mono"';
-  spaced(ctx, `ROUND ${r.round} · REPORT CARD`, pad, 300, 4);
-  ctx.font = '500 22px "JetBrains Mono"';
-  spaced(ctx, range(r).toUpperCase(), pad, 340, 3);
+  // ring of the plan: how many of the workouts you did
+  const share = r.planned ? Math.min(1, r.trained / r.planned) : 1;
+  const rr = hr * 1.62;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+  const g = ctx.createLinearGradient(cx - rr, cy - rr, cx + rr, cy + rr);
+  g.addColorStop(0, '#a78bfa'); g.addColorStop(1, share >= 1 ? gold : '#f0e9ff');
+  ctx.strokeStyle = g; ctx.lineWidth = 8; ctx.shadowColor = share >= 1 ? 'rgba(255,212,121,0.8)' : 'rgba(167,139,250,0.9)'; ctx.shadowBlur = 22;
+  ctx.beginPath(); ctx.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share); ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.lineCap = 'butt';
 
-  ctx.fillStyle = ink;
-  ctx.font = '600 70px Unbounded';
-  ctx.fillText(r.planned && r.trained >= r.planned ? `${r.days} DAYS.` : `${r.trained} WORKOUTS.`, pad, 450);
-  ctx.fillStyle = hi;
-  ctx.shadowColor = 'rgba(167,139,250,0.8)';
-  ctx.shadowBlur = 30;
-  ctx.fillText(r.weight && r.weight.to < r.weight.from ? `${sign(r.weight.to - r.weight.from)} LB.` : 'DONE.', pad, 535);
-  ctx.shadowBlur = 0;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = ink; ctx.font = '800 30px Unbounded'; spaced(ctx, 'SHRED', pad, 100, 12);
+  ctx.fillStyle = mute; ctx.font = '500 21px "JetBrains Mono"'; ctx.textAlign = 'right'; ctx.fillText(range(r).toUpperCase(), W - pad, 100); ctx.textAlign = 'center';
 
-  let y = 600;
-  if (withPhotos && r.photos) {
+  let y = cy + rr + 62;
+  ctx.fillStyle = mute; ctx.font = '500 22px "JetBrains Mono"';
+  spacedC(ctx, r.planned ? `${r.trained} OF ${r.planned} WORKOUTS` : `${r.trained} WORKOUTS`, cx, y, 5);
+
+  y += photos ? 70 : 90;
+  ctx.fillStyle = share >= 1 ? gold : hi; ctx.font = '500 24px "JetBrains Mono"';
+  ctx.shadowColor = share >= 1 ? 'rgba(255,212,121,0.6)' : 'rgba(167,139,250,0.6)'; ctx.shadowBlur = 16;
+  spacedC(ctx, `ROUND ${r.round} · REPORT CARD`, cx, y, 8); ctx.shadowBlur = 0;
+
+  const lost = r.weight && r.weight.to < r.weight.from ? `${sign(r.weight.to - r.weight.from)} LB.` : null;
+  const line1 = r.planned && r.trained >= r.planned ? `${r.days} DAYS.` : `${r.trained} WORKOUTS.`;
+  const line2 = lost ?? (r.planned && r.trained >= r.planned ? 'SHREDDED.' : 'IN PROGRESS.');
+  const big = photos ? 64 : 84;
+  y += big + 14;
+  ctx.fillStyle = '#fff'; ctx.font = `600 ${big}px Unbounded`; ctx.fillText(line1, cx, y);
+  y += big + 8;
+  ctx.fillStyle = hi; ctx.shadowColor = 'rgba(167,139,250,0.9)'; ctx.shadowBlur = 36; ctx.fillText(line2, cx, y); ctx.shadowBlur = 0;
+
+  if (photos && r.photos) {
+    y += 40;
     const [b, a] = await Promise.all([loadImg(r.photos.before.blob), loadImg(r.photos.after.blob)]);
-    const gw = (W - pad * 2 - 24) / 2, gh = 370;
-    cover(ctx, b, pad, y, gw, gh, 22);
-    cover(ctx, a, pad + gw + 24, y, gw, gh, 22);
-    ctx.fillStyle = mute;
-    ctx.font = '500 20px "JetBrains Mono"';
-    spaced(ctx, 'BEFORE', pad, y + gh + 34, 4);
-    spaced(ctx, 'AFTER', pad + gw + 24, y + gh + 34, 4);
-    y += gh + 80;
+    const gw = (W - pad * 2 - 20) / 2, gh = 300;
+    cover(ctx, b, pad, y, gw, gh, 20); cover(ctx, a, pad + gw + 20, y, gw, gh, 20);
+    ctx.font = '500 18px "JetBrains Mono"'; ctx.fillStyle = 'rgba(2,2,3,0.65)';
+    [[pad, 'BEFORE'], [pad + gw + 20, 'AFTER']].forEach(([x, t]) => {
+      ctx.fillStyle = 'rgba(2,2,3,0.7)'; ctx.beginPath(); ctx.roundRect(Number(x) + 14, y + 14, 118, 34, 17); ctx.fill();
+      ctx.fillStyle = ink; ctx.textAlign = 'left'; spaced(ctx, String(t), Number(x) + 30, y + 38, 3); ctx.textAlign = 'center';
+    });
+    y += gh;
   }
-  const compact = withPhotos && !!r.photos;
 
-  const stats: [string, string, string][] = [
-    ['WORKOUTS', String(r.trained), r.planned ? `/${r.planned}` : ''],
+  // four numbers
+  y += photos ? 70 : 92;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(pad, y - 52); ctx.lineTo(W - pad, y - 52); ctx.stroke();
+  const cols: [string, string, string, string?][] = [
     ['SETS', r.sets.toLocaleString(), ''],
     ['VOLUME', fmtVol(r.volume), 'LB'],
-    r.waist ? ['WAIST', sign(r.waist.to - r.waist.from, 1), 'IN'] : ['LIFTS UP', `${r.improved}`, `/${r.compared}`],
+    r.waist ? ['WAIST', sign(r.waist.to - r.waist.from, 1), 'IN', r.waist.to < r.waist.from ? green : undefined] : ['LIFTS UP', `${r.improved}`, `OF ${r.compared}`],
+    ['PRS', String(prs), prs === 1 ? 'RECORD' : 'RECORDS', gold],
   ];
-  const cols = compact ? 4 : 2;
-  const colW = (W - pad * 2) / cols;
-  const rowH = compact ? 140 : 170;
-  stats.forEach(([label, val, unit], i) => {
-    const x = pad + (i % cols) * colW;
-    const yy = y + Math.floor(i / cols) * rowH;
-    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + colW - 30, yy); ctx.stroke();
-    ctx.fillStyle = mute;
-    ctx.font = `500 ${compact ? 17 : 20}px "JetBrains Mono"`;
-    spaced(ctx, label, x, yy + 40, compact ? 3 : 5);
-    ctx.fillStyle = ink;
-    ctx.font = `200 ${compact ? 52 : 88}px Unbounded`;
-    ctx.fillText(val, x - 3, yy + rowH - 22);
-    const vw = ctx.measureText(val).width;
-    ctx.fillStyle = mute;
-    ctx.font = `500 ${compact ? 17 : 22}px "JetBrains Mono"`;
-    if (unit) ctx.fillText(unit, x + vw + 6, yy + rowH - 22);
+  const cw = (W - pad * 2) / cols.length;
+  cols.forEach(([k, v, u, col], i) => {
+    const x = pad + cw * i + cw / 2;
+    ctx.fillStyle = mute; ctx.font = '500 19px "JetBrains Mono"'; spacedC(ctx, k, x, y - 10, 3);
+    ctx.fillStyle = col ?? ink; ctx.font = `600 ${photos ? 44 : 50}px Unbounded`; ctx.fillText(v, x, y + 46);
+    ctx.fillStyle = mute; ctx.font = '500 16px "JetBrains Mono"'; if (u) spacedC(ctx, u, x, y + 76, 2);
   });
-  y += rowH * (4 / cols) + 40;
 
-  const top = r.gains.filter((g) => g.pct > 0.5).slice(0, compact ? 1 : 4);
-  if (top.length && y < H - 160) {
-    ctx.fillStyle = hi;
-    ctx.font = '500 22px "JetBrains Mono"';
-    ctx.shadowColor = 'rgba(167,139,250,0.8)';
-    ctx.shadowBlur = 18;
-    spaced(ctx, '// STRONGER', pad, y, 5);
-    ctx.shadowBlur = 0;
-    top.forEach((g, i) => {
-      const yy = y + 54 + i * 50;
-      if (yy > H - 120) return;
-      ctx.fillStyle = ink;
-      ctx.font = '600 28px Unbounded';
-      ctx.fillText(g.name.length > 26 ? `${g.name.slice(0, 25)}…` : g.name, pad, yy);
-      ctx.font = '500 28px "JetBrains Mono"';
-      ctx.fillStyle = hi;
-      const t = `+${Math.round(g.pct)}%`;
-      ctx.fillText(t, W - pad - ctx.measureText(t).width, yy);
+  // the lifts that grew most, as bars
+  const top = r.gains.filter((x) => x.pct > 0.5).slice(0, photos ? 2 : 3);
+  y += photos ? 128 : 150;
+  if (top.length && y < H - 120) {
+    ctx.textAlign = 'left'; ctx.fillStyle = mute; ctx.font = '500 19px "JetBrains Mono"'; spaced(ctx, 'STRONGER', pad, y, 5);
+    const maxPct = Math.max(...top.map((x) => x.pct));
+    top.forEach((gn, i) => {
+      const yy = y + 46 + i * 58;
+      if (yy > H - 90) return;
+      ctx.fillStyle = ink; ctx.font = '600 26px Unbounded'; ctx.textAlign = 'left';
+      ctx.fillText(gn.name.length > 22 ? `${gn.name.slice(0, 21)}…` : gn.name, pad, yy);
+      const bx = pad + 480, bw = W - pad * 2 - 480 - 110;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.roundRect(bx, yy - 14, bw, 10, 5); ctx.fill();
+      const bg = ctx.createLinearGradient(bx, 0, bx + bw, 0); bg.addColorStop(0, '#7c3aed'); bg.addColorStop(1, hi);
+      ctx.fillStyle = bg; ctx.shadowColor = 'rgba(167,139,250,0.8)'; ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.roundRect(bx, yy - 14, Math.max(14, (gn.pct / maxPct) * bw), 10, 5); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = green; ctx.font = '500 26px "JetBrains Mono"'; ctx.textAlign = 'right'; ctx.fillText(`+${Math.round(gn.pct)}%`, W - pad, yy);
     });
   }
 
-  ctx.fillStyle = '#4f4c60';
-  ctx.font = '500 20px "JetBrains Mono"';
-  spaced(ctx, '6-WEEK SHORTCUT TO SHRED', pad, H - 70, 4);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#4f4c60'; ctx.font = '500 18px "JetBrains Mono"';
+  spacedC(ctx, '6-WEEK SHORTCUT TO SHRED', cx, H - 44, 5);
   return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
 }

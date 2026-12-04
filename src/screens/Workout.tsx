@@ -12,6 +12,8 @@ import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, ty
 import { beatTarget, beats, capacity, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, haptic, keepAwake, unlockAudio } from '../lib/feedback';
 import { clearRestNotice, endsAtText, showRestNotice } from '../lib/restnotice';
+import { bucketOf } from '../lib/prwall';
+import { bucketLabel } from '../lib/stats';
 import { Icon } from '../components/Icon';
 import { PlateChips } from '../components/ToolsSheet';
 import { Barbell } from '../components/Barbell';
@@ -240,9 +242,13 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     haptic();
     // Best ever on this lift (estimated max, counting reps left)? Light sets and deloads don't count.
     const earlier = [...history.filter((s) => s.id !== id).flatMap((s) => s.sets), ...session.sets].filter((x) => isExercise(x, perfKey) && x.weight > 0 && x.reps > 0);
-    if (w > 0 && r > 0 && lighten === 1 && earlier.length && capacity({ weight: w, reps: r, rir }) > Math.max(...earlier.map(capacity)) + 0.5) {
-      setPr({ at: Date.now(), text: `${w} × ${r}` });
-      setTimeout(() => haptic(), 140);
+    if (w > 0 && r > 0 && lighten === 1 && earlier.length) {
+      const b = bucketOf(r);
+      const inRange = earlier.filter((x) => bucketOf(x.reps)[0] === b[0]);
+      const rangeBest = inRange.reduce<SetLog | null>((a, x) => (!a || x.weight > a.weight || (x.weight === a.weight && x.reps > a.reps) ? x : a), null);
+      const label = capacity({ weight: w, reps: r, rir }) > Math.max(...earlier.map(capacity)) + 0.5 ? `New PR · ${w} × ${r}`
+        : rangeBest && (w > rangeBest.weight || (w === rangeBest.weight && r > rangeBest.reps)) ? `${bucketLabel(b)} rep best · ${w} × ${r}` : null;
+      if (label) { setPr({ at: Date.now(), text: label }); setTimeout(() => haptic(), 140); }
     }
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
@@ -612,7 +618,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
         {pr && (
           <div className="prflash" key={pr.at} aria-live="polite">
             <i className="r1" /><i className="r2" />
-            <span className="prbadge"><Icon name="trophy" size={14} /> New PR · {pr.text}</span>
+            <span className="prbadge"><Icon name="trophy" size={14} /> {pr.text}</span>
           </div>
         )}
         {restFlash > 0 && !restBar && <div className="restdone" key={restFlash}><span>Go</span></div>}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { prEvents } from '../lib/prwall';
+import { prEvents, prHistory, rangeText } from '../lib/prwall';
 import { sharePr } from '../lib/prshare';
 import { db, getSettings, type Session, type SetLog } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -105,7 +105,7 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
   const points = allPoints;
   const shown = span ? allPoints.filter((p) => p.session.startedAt > Date.now() - span * 864e5) : allPoints;
   const prs = useMemo(() => prEvents(sessions).filter((e) => e.key === exKey), [sessions, exKey]);
-  const prIds = useMemo(() => new Set(sessions.filter((s) => prs.some((e) => s.sets.includes(e.set))).map((s) => s.id!)), [sessions, prs]);
+  const prIds = useMemo(() => new Set(sessions.filter((s) => prs.some((e) => e.kind === 'max' && s.sets.includes(e.set))).map((s) => s.id!)), [sessions, prs]);
   const [sharing, setSharing] = useState<number | null>(null);
   const plateau = plateauOf(points, exerciseId);
   const rt = restTrend(sessions, exKey);
@@ -154,14 +154,14 @@ export function ExerciseHistory({ open, onClose, name, exKey, sessions, exercise
               </div>
               <div className="prlist">
                 {prs.map((e) => (
-                  <div key={e.at} className="prline">
+                  <div key={`${e.at}-${e.kind}-${e.bucket[0]}`} className="prline">
                     <span className="medal sm"><Icon name="trophy" size={12} /></span>
                     <span className="d">{fmtDate(e.at, true)}</span>
                     <b>{e.set.weight} × {e.set.reps}</b>
-                    <span className="g">+{(((e.to - e.from) / e.from) * 100).toFixed(1)}%</span>
+                    <span className="g">{e.kind === 'max' ? `+${(((e.to - e.from) / e.from) * 100).toFixed(1)}%` : rangeText(e)}</span>
                     <button className="edicon" aria-label="Share this PR as an image" disabled={sharing === e.at} onClick={async () => {
                       setSharing(e.at);
-                      try { await sharePr(e, allPoints.filter((p) => p.session.startedAt <= e.at + 864e5).map((p) => p.e1)); } finally { setSharing(null); }
+                      try { await sharePr(e, prHistory(sessions, e)); } finally { setSharing(null); }
                     }}><Icon name="share" size={14} /></button>
                   </div>
                 ))}
