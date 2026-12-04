@@ -641,3 +641,20 @@ describe('rest trend', () => {
     expect(restTrend([ses([set(1, 10)])], 'bench-press')).toBeNull();
   });
 });
+
+import { isRoughDay, deloadSets, isDeloadWeek } from './readiness';
+import { weekStart as ws } from './abs';
+describe('readiness and deload', () => {
+  it('flags rough days', () => {
+    expect(isRoughDay({ sleep: 3, sore: 2, energy: 3 })).toBe(false);
+    expect(isRoughDay({ sleep: 1, sore: 1, energy: 3 })).toBe(true);
+    expect(isRoughDay({ sleep: 2, sore: 2, energy: 1 })).toBe(true);
+  });
+  it('cuts sets and runs for one week only', () => {
+    expect([4, 3, 2].map(deloadSets)).toEqual([3, 2, 2]);
+    const now = Date.now();
+    expect(isDeloadWeek(ws(now), now)).toBe(true);
+    expect(isDeloadWeek(ws(now) - 7 * 864e5, now)).toBe(false);
+    expect(isDeloadWeek(undefined, now)).toBe(false);
+  });
+});

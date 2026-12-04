@@ -6,6 +6,7 @@ import { getCloud } from '../lib/cloud';
 import type { Tab } from '../App';
 import { fmtRange, key, position } from '../lib/logic';
 import { comeback } from '../lib/pace';
+import { isDeloadWeek } from '../lib/readiness';
 import { weekCheck, workoutVolume, LOW } from '../lib/weekcheck';
 import { GROUP_LABEL, GROUPS, type Group } from '../lib/muscles';
 import { absAsSessions } from '../lib/abs';
@@ -191,6 +192,22 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
           )}
         </div>
       )}
+
+      {!pos.finished && (isDeloadWeek(settings.deloadWeek) ? (
+        <div className="card deloadcard" style={{ marginTop: 14 }}>
+          <div className="spread">
+            <div>
+              <div className="eyebrow" style={{ color: '#9fd8ff' }}>Deload week</div>
+              <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.45 }}>Workouts started this week have fewer sets, about 10% less weight and no dropsets. Back to normal on Monday.</div>
+            </div>
+            <button className="chip" onClick={() => { if (confirm('End the deload now? Workouts you start from here are back to normal.')) void saveSettings({ deloadWeek: undefined }); }}>End</button>
+          </div>
+        </div>
+      ) : (
+        <button className="linkbtn" style={{ marginTop: 14 }} onClick={() => {
+          if (confirm('Make this week a deload? Workouts you start until Sunday get fewer sets and about 10% less weight, then it switches off by itself. Your plan position doesn’t change.')) void saveSettings({ deloadWeek: weekStart(Date.now()) });
+        }}><Icon name="down" size={13} /> Deload this week</button>
+      ))}
 
       <div className="h2 spread">
         <span>{isCustom ? 'Cycle' : 'Week'} {pos.week}</span>

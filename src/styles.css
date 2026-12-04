@@ -1073,3 +1073,11 @@ textarea.textin { font-family: var(--body); }
 .notebox { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .daynote { font-size: 12.5px; color: var(--ink); opacity: 0.85; margin-top: 4px; font-style: italic; }
 .resttrend b.num { font-family: var(--mono); font-weight: 500; font-size: 13px; }
+.readycard { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.readyrow { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.readyrow .seg button { font-size: 10px; padding: 0 4px; }
+.modebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 14px; font-size: 12.5px; margin-bottom: 12px; }
+.modebar span { display: flex; align-items: center; gap: 6px; }
+.modebar.deload { border: 1px solid rgba(159, 216, 255, 0.35); background: rgba(159, 216, 255, 0.07); color: #9fd8ff; justify-content: flex-start; }
+.modebar.easy { border: 1px solid rgba(255, 200, 87, 0.35); background: rgba(255, 200, 87, 0.07); color: var(--gold); }
+.deloadcard { border-color: rgba(159, 216, 255, 0.3); }

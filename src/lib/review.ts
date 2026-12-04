@@ -33,6 +33,7 @@ export interface WeekReview {
   proteinDays: number; // days at 90%+ of the protein target
   checkedIn: boolean;
   notes: { at: number; text: string }[];
+  deload: boolean;
   empty: boolean;
 }
 
@@ -89,6 +90,7 @@ export function weekReview(
     wins: { won: results.filter((r) => r.change! > 0.5).length, of: results.length },
     weight, foodDays, proteinDays,
     checkedIn: d.checkins.some((c) => inWeek(c.at)),
+    deload: wk.some((s) => s.deload),
     notes: wk.filter((s) => s.note).map((s) => ({ at: s.startedAt, text: s.note! })),
     empty: !wk.length && !abs && !foodDays && !d.body.some((e) => inWeek(e.at)),
   };
@@ -104,6 +106,7 @@ export const defaultReviewWeek = (now = Date.now()) => {
 /** A one-line verdict for the top of the review. */
 export function headline(r: WeekReview): string {
   if (r.empty) return 'A quiet week. This one starts fresh.';
+  if (r.deload) return 'Deload week. Lighter on purpose, so the next one hits harder.';
   if (r.prs.length >= 3) return `${r.prs.length} new bests. Big week.`;
   if (r.workouts >= 6 && r.abs >= r.absGoal) return 'Every box ticked. Extra credit included.';
   if (r.workouts > r.prevWorkouts) return 'More work than last week. Keep the trend.';
