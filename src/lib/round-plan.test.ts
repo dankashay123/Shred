@@ -23,3 +23,13 @@ describe('planNextRound', () => {
     expect(p[0].lifts.find((l) => l.id === ex.id)!.next).toBe(135);
   });
 });
+
+import { prEvents } from './prwall';
+describe('prEvents', () => {
+  it('first time is a baseline; later bests are PRs; deloads ignored', () => {
+    const ev = prEvents([mk(1, 135, 10), mk(2, 145, 10), mk(3, 300, 10, { deload: true }), mk(4, 140, 10)]);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].set.weight).toBe(145);
+    expect(ev[0].nth).toBe(1);
+  });
+});

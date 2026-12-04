@@ -11,6 +11,7 @@ import { roundsWithData } from '../lib/report';
 import { Calendar } from './Calendar';
 import { Icon } from '../components/Icon';
 import { CountUp } from '../components/Motion';
+import { prEvents } from '../lib/prwall';
 import { SetEditor, removeSet } from '../components/SetEditor';
 import { sessionStats } from '../lib/logic';
 import { Sheet } from '../components/Sheet';
@@ -121,6 +122,8 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         </div>
       )}
 
+      <PrWall sessions={sessions} onOpen={(key, name) => setExOpen({ key, name })} />
+
       <div className="h2">Strength standards</div>
       <StandardsCard sessions={done} settings={settings} onOpen={(key, name) => setExOpen({ key, name })} />
       </>)}
@@ -197,5 +200,38 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
         )}
       </Sheet>
     </div>
+  );
+}
+
+/** Every all-time best, newest first, as a wall of medallions. Tap one for that lift's history. */
+function PrWall({ sessions, onOpen }: { sessions: Session[]; onOpen: (key: string, name: string) => void }) {
+  const [all, setAll] = useState(false);
+  const events = useMemo(() => prEvents(sessions), [sessions]);
+  if (!events.length) return null;
+  const shown = all ? events : events.slice(0, 6);
+  const lifts = new Set(events.map((e) => e.key)).size;
+  const fresh = Date.now() - 7 * 864e5;
+  return (
+    <>
+      <div className="h2 spread">
+        <span>PR wall</span>
+        <span className="muted" style={{ fontSize: 12, fontFamily: 'var(--mono)', letterSpacing: '0.1em' }}>{events.length} PR{events.length === 1 ? '' : 's'} · {lifts} lift{lifts === 1 ? '' : 's'}</span>
+      </div>
+      <div className="prwall">
+        {shown.map((e, i) => {
+          const gain = ((e.to - e.from) / e.from) * 100;
+          return (
+            <button key={`${e.key}-${e.at}`} className={`prtile ${e.at > fresh ? 'fresh' : ''}`} style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }} onClick={() => onOpen(e.key, e.name)}>
+              <span className="medal" aria-hidden="true"><Icon name="trophy" size={15} />{e.nth > 1 && <i>{e.nth}</i>}</span>
+              <span className="when">{e.at > fresh ? 'New · ' : ''}{fmtDate(e.at)}</span>
+              <span className="lift">{e.name}</span>
+              <span className="set">{e.set.weight}<small>×</small>{e.set.reps}</span>
+              <span className="gain">+{gain < 10 ? gain.toFixed(1) : Math.round(gain)}% · {Math.round(e.to)} est. max</span>
+            </button>
+          );
+        })}
+      </div>
+      {events.length > 6 && <button className="minibtn" style={{ marginTop: 10 }} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${events.length}`}</button>}
+    </>
   );
 }

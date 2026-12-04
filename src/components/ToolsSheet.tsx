@@ -4,6 +4,7 @@ import { plateMath, warmups } from '../lib/plates';
 import { BAR, GYM, snapLoad } from '../lib/gear';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
+import { Barbell } from './Barbell';
 
 type Tool = 'plates' | 'max' | 'warmup';
 
@@ -22,10 +23,13 @@ export function PlateChips({ perSide }: { perSide: number[] }) {
 function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
   const m = plateMath(weight, bar, plates);
   return (
-    <div className="platebar">
-      <span>{bar} lb bar{m.perSide.length ? ' + each side:' : ''}</span>
-      <PlateChips perSide={m.perSide} />
-      {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
+    <div className="toolbar-viz">
+      <Barbell perSide={m.perSide} size={76} label={`${bar} lb`} />
+      <div className="platebar" style={{ justifyContent: 'center' }}>
+        <span>{m.perSide.length ? 'Each side:' : 'Just the bar'}</span>
+        <PlateChips perSide={m.perSide} />
+        {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
+      </div>
     </div>
   );
 }
