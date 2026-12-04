@@ -1,11 +1,12 @@
 import type { PrEvent } from './prwall';
 import { H, W, shareImage, spaced, wrap } from './shareCard';
+import { bucketLabel } from './stats';
 
 function rng(seed: number) { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase();
 
 /** Centered black hole with an accretion ring, a gold glint (it's a PR) and light rays. */
-function paintHorizon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, seed: number) {
+export function paintHorizon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, seed: number) {
   ctx.fillStyle = '#020203'; ctx.fillRect(0, 0, W, H);
   const haze = ctx.createRadialGradient(cx, cy, 0, cx, cy, 900);
   haze.addColorStop(0, 'rgba(91,33,182,0.42)'); haze.addColorStop(0.5, 'rgba(46,16,101,0.18)'); haze.addColorStop(1, 'rgba(2,2,3,0)');
@@ -55,7 +56,7 @@ export async function drawPrCard(e: PrEvent, history: number[]): Promise<Blob> {
 
   // headline
   ctx.font = '500 26px "JetBrains Mono"'; ctx.fillStyle = gold;
-  const label = e.nth > 1 ? `PERSONAL RECORD · #${e.nth}` : 'PERSONAL RECORD';
+  const label = e.kind === 'range' ? `${bucketLabel(e.bucket).replace('–', '-')} REP RECORD` : e.nth > 1 ? `PERSONAL RECORD · #${e.nth}` : 'PERSONAL RECORD';
   const lw = [...label].reduce((a, ch) => a + ctx.measureText(ch).width + 8, -8);
   ctx.shadowColor = 'rgba(255,212,121,0.6)'; ctx.shadowBlur = 18; spaced(ctx, label, (W - lw) / 2, 640, 8); ctx.shadowBlur = 0;
 
@@ -80,7 +81,12 @@ export async function drawPrCard(e: PrEvent, history: number[]): Promise<Blob> {
 
   // stats row
   const gain = ((e.to - e.from) / e.from) * 100;
-  const cols: [string, string, string][] = [
+  const dw = e.prev ? e.set.weight - e.prev.weight : 0;
+  const cols: [string, string, string][] = e.kind === 'range' && e.prev ? [
+    ['WAS', `${e.prev.weight}×${e.prev.reps}`, 'LB × REPS'],
+    ['UP', dw > 0 ? `+${dw}` : `+${e.set.reps - e.prev.reps}`, dw > 0 ? 'LB' : `REP${e.set.reps - e.prev.reps === 1 ? '' : 'S'}`],
+    ['EST. MAX', `${Math.round(e.to)}`, 'LB'],
+  ] : [
     ['EST. MAX', `${Math.round(e.to)}`, 'LB'],
     ['UP', `+${gain < 10 ? gain.toFixed(1) : Math.round(gain)}`, '%'],
     ['FROM', `${Math.round(e.from)}`, 'LB'],
@@ -109,7 +115,7 @@ export async function drawPrCard(e: PrEvent, history: number[]): Promise<Blob> {
     const i = history.length - 1;
     ctx.fillStyle = gold; ctx.shadowColor = 'rgba(255,212,121,0.9)'; ctx.shadowBlur = 20;
     ctx.beginPath(); ctx.arc(px(i), py(history[i]), 9, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.textAlign = 'left'; ctx.fillStyle = mute; ctx.font = '500 18px "JetBrains Mono"'; ctx.fillText('ESTIMATED MAX OVER TIME', gx, gy - 14);
+    ctx.textAlign = 'left'; ctx.fillStyle = mute; ctx.font = '500 18px "JetBrains Mono"'; ctx.fillText(e.kind === 'max' ? 'ESTIMATED MAX OVER TIME' : `HEAVIEST AT ${bucketLabel(e.bucket).replace('–', '-')} REPS OVER TIME`, gx, gy - 14);
   }
   return await new Promise<Blob>((res) => cv.toBlob((b) => res(b!), 'image/png'));
 }

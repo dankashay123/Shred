@@ -1484,3 +1484,11 @@ body::after {
 .tl-legend .k.long { background: #ffd479; }
 .tl-legend .k.short { background: #ff8a7a; }
 .tl-note { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 10px 0 0; }
+
+/* rep-range records */
+.prtile .kind { align-self: flex-start; margin-top: 4px; padding: 2px 7px; border-radius: 99px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
+.prtile .kind.max { color: #ffd479; background: rgba(255,212,121,0.1); border: 1px solid rgba(255,212,121,0.3); }
+.prtile .kind.range { color: var(--accent-hi); background: rgba(167,139,250,0.1); border: 1px solid rgba(167,139,250,0.3); }
+.prtile .gain { color: var(--good); }
+.pr.range { background: rgba(167,139,250,0.04); border-color: var(--line); }
+.pr.range svg { color: var(--accent-hi); }

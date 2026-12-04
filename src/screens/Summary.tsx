@@ -5,6 +5,7 @@ import { position, prsIn, sessionStats } from '../lib/logic';
 import { Icon } from '../components/Icon';
 import { CountUp } from '../components/Motion';
 import { SessionTimeline } from '../components/Timeline';
+import { prsInSession, rangeText } from '../lib/prwall';
 import { shareCard } from '../lib/shareCard';
 import { workoutResults } from '../lib/history';
 import { effortLabel } from '../components/Effort';
@@ -15,6 +16,7 @@ const setText = (x: { weight: number; reps: number }) => `${x.weight || 'BW'}×$
 export function Summary({ session, all, round, track, onClose }: { session: Session; all: Session[]; round: number; track: 'shred' | 'custom'; onClose: () => void }) {
   const st = sessionStats(session);
   const prs = prsIn(session, all);
+  const records = prsInSession(session, all);
   const pos = position(all, round, track);
   const next = pos.finished ? null : workoutOf(pos.week, pos.workout, pos.plan);
   const results = workoutResults(session, all);
@@ -71,14 +73,19 @@ export function Summary({ session, all, round, track, onClose }: { session: Sess
           </>
         )}
         {session.sets.length > 1 && <><div className="h2">Timeline</div><SessionTimeline session={session} /></>}
-        {prs.length > 0 && (
+        {records.length > 0 && (
           <>
-            <div className="h2">New bests</div>
-            {prs.map((p) => (
-              <div className="pr" key={p.name}>
+            <div className="h2">New records</div>
+            {records.map((p) => (
+              <div className={`pr ${p.kind}`} key={p.key + p.bucket[0]}>
                 <Icon name="trophy" />
-                <div style={{ flex: 1, fontWeight: 600 }}>{p.name}</div>
-                <div className="num">{p.weight} × {p.reps}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600 }}>{p.name}</div>
+                  <div className="faint" style={{ fontSize: 12, fontFamily: 'var(--mono)', marginTop: 2 }}>
+                    {p.kind === 'max' ? 'Best ever' : `Best at ${rangeText(p)}`}{p.prev ? ` · was ${p.prev.weight}×${p.prev.reps}` : ''}
+                  </div>
+                </div>
+                <div className="num">{p.set.weight} × {p.set.reps}</div>
               </div>
             ))}
           </>

@@ -11,9 +11,8 @@ import { roundsWithData } from '../lib/report';
 import { Calendar } from './Calendar';
 import { Icon } from '../components/Icon';
 import { CountUp } from '../components/Motion';
-import { prEvents } from '../lib/prwall';
+import { prEvents, prHistory, rangeText } from '../lib/prwall';
 import { sharePr } from '../lib/prshare';
-import { exerciseHistory } from '../lib/history';
 import { SessionTimeline } from '../components/Timeline';
 import { SetEditor, removeSet } from '../components/SetEditor';
 import { sessionStats } from '../lib/logic';
@@ -230,13 +229,14 @@ function PrWall({ sessions, onOpen }: { sessions: Session[]; onOpen: (key: strin
               <button className="prhit" aria-label={`${e.name} history`} onClick={() => onOpen(e.key, e.name)} />
               <button className="prshare" aria-label={`Share ${e.name} PR as an image`} disabled={busy === e.at} onClick={async () => {
                 setBusy(e.at);
-                try { await sharePr(e, exerciseHistory(sessions, e.key).filter((p) => p.session.startedAt <= e.at + 864e5).map((p) => p.e1)); } finally { setBusy(null); }
+                try { await sharePr(e, prHistory(sessions, e)); } finally { setBusy(null); }
               }}><Icon name="share" size={13} /></button>
               <span className="medal" aria-hidden="true"><Icon name="trophy" size={15} />{e.nth > 1 && <i>{e.nth}</i>}</span>
               <span className="when">{e.at > fresh ? 'New · ' : ''}{fmtDate(e.at)}</span>
+              <span className={`kind ${e.kind}`}>{e.kind === 'max' ? 'Best ever' : rangeText(e)}</span>
               <span className="lift">{e.name}</span>
               <span className="set">{e.set.weight}<small>×</small>{e.set.reps}</span>
-              <span className="gain">+{gain < 10 ? gain.toFixed(1) : Math.round(gain)}% · {Math.round(e.to)} est. max</span>
+              <span className="gain">{e.kind === 'max' ? `+${gain < 10 ? gain.toFixed(1) : Math.round(gain)}% · ${Math.round(e.to)} est. max` : `was ${e.prev!.weight}×${e.prev!.reps}`}</span>
             </div>
           );
         })}
