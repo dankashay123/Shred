@@ -97,7 +97,6 @@ export interface Settings {
   favSwaps: string[]; // swap options you've starred: listed first everywhere
   backups: Record<string, string[]>; // backup exercises per plan exercise id, for when a station is taken
   loadAs: Record<string, import('./gear').LoadAs>; // how a lift is loaded, when you've said (by slug)
-  favorites: string[];
   sound: boolean;
   lastBackupAt: number | null;
   round: number;
@@ -127,7 +126,6 @@ export const DEFAULT_SETTINGS: Settings = {
   loadAs: {},
   backups: {},
   favSwaps: [],
-  favorites: [],
   sound: true,
   lastBackupAt: null,
   round: 1,

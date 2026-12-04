@@ -43,9 +43,12 @@ export function StandardsCard({ sessions, settings, onOpen }: { sessions: Sessio
       {list.length ? list.map((s) => <Row key={s.key} s={s} onOpen={() => onOpen(s.key, s.name)} />) : (
         <div className="muted" style={{ fontSize: 14 }}>Log bench, squat, deadlift, shoulder press, rows or curls to see where you stand.</div>
       )}
-      <div className="spread faint" style={{ fontSize: 12, marginTop: 10 }}>
-        <span>{bw} lb · best of the last 8 weeks · approximate</span>
-        <button className="linkbtn" style={{ fontSize: 12 }} onClick={() => saveSettings({ sex: settings.sex === 'm' ? 'f' : 'm' })}>{settings.sex === 'm' ? "Men's" : "Women's"} · switch</button>
+      <div className="spread faint stdfoot">
+        <span>At {bw} lb · last 8 weeks</span>
+        <div className="seg mini">
+          <button className={settings.sex === 'm' ? 'on' : ''} onClick={() => saveSettings({ sex: 'm' })}>Men</button>
+          <button className={settings.sex === 'f' ? 'on' : ''} onClick={() => saveSettings({ sex: 'f' })}>Women</button>
+        </div>
       </div>
     </div>
   );

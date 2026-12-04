@@ -4,7 +4,7 @@ import { swapOptions } from '../data/alternatives';
 import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
 import { paceOf, usualMinutes } from '../lib/pace';
 import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
-import { restBefore, restTitle } from '../lib/rest-trend';
+import { restBefore } from '../lib/rest-trend';
 import { LIGHTER, READY_ROWS, deloadSets, isDeloadWeek, isRoughDay, type Level, type Readiness } from '../lib/readiness';
 import { restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
@@ -164,11 +164,6 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, session.timer]);
-
-  // Rest countdown in the page title, so it shows outside the app where iOS allows.
-  const restLeft = session.timer && session.timer.kind !== 'pause' ? Math.ceil(remaining) : null;
-  useEffect(() => { restTitle(restLeft); }, [restLeft]);
-  useEffect(() => () => restTitle(null), []);
 
   async function endTimer() {
     if (!session.timer) return;
@@ -385,7 +380,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
           <div className="rb-extra">
             {showSame && <button className="chip accent" onClick={() => { setWeight(last.weight); setReps(last.reps); }}>Same again · {last.weight || 'BW'} × {last.reps}</button>}
             {own != null && t.kind === 'rest' && (
-              <span className="faint">Saved for this lift · <button className="linkbtn" style={{ fontSize: 11 }} onClick={() => { const r = { ...settings.restByLift }; delete r[key!]; void saveSettings({ restByLift: r }); }}>Default</button></span>
+              <span className="faint">Saved for this lift <button className="minibtn" style={{ marginLeft: 6 }} onClick={() => { const r = { ...settings.restByLift }; delete r[key!]; void saveSettings({ restByLift: r }); }}>Default</button></span>
             )}
           </div>
         )}
@@ -422,9 +417,9 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
           {deload && <div className="modebar deload"><Icon name="info" size={14} /> Deload week · fewer sets, about 10% lighter, no dropsets</div>}
           {!deload && easy && (
             <div className="modebar easy"><span><Icon name="info" size={14} /> Easy day · low end of the reps, about 10% lighter</span>
-              <button className="linkbtn" onClick={() => void update({ easy: false })}>Feel fine</button></div>
+              <button className="minibtn" onClick={() => void update({ easy: false })}>Feel fine</button></div>
           )}
-          {!session.readiness && session.sets.length === 0 && <ReadyCard onDone={(r) => void update(r === 'skip' ? { readiness: 'skip' } : { readiness: r, easy: isRoughDay(r) })} />}
+          {!session.readiness && session.sets.length === 0 && <ReadyCard onDone={(r) => void update({ setStartedAt: Date.now(), ...(r === 'skip' ? { readiness: 'skip' as const } : { readiness: r, easy: isRoughDay(r) }) })} />}
           <div className="spread">
             <div className="eyebrow">Exercise {session.cursor + 1} of {exercises.length}</div>
             <div className="row" style={{ gap: 6 }}>
@@ -521,8 +516,8 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
 
           {!exDone && (
             <div className="spread wkmini">
-              <button className="linkbtn" onClick={() => setSheet('load')}><Icon name="info" size={13} /> {LOAD_LABEL[loadNow].split(',')[0]}{loadSaid ? '' : ' (guess)'}</button>
-              <button className="linkbtn" onClick={() => { if (confirm(`Skip ${nameOf(ex)} today?`)) void skipExercise(); }}><Icon name="skip" size={13} /> Skip exercise</button>
+              <button className="minibtn" onClick={() => setSheet('load')}><Icon name="info" size={13} /> {LOAD_LABEL[loadNow].split(',')[0]}</button>
+              <button className="minibtn" onClick={() => { if (confirm(`Skip ${nameOf(ex)} today?`)) void skipExercise(); }}><Icon name="skip" size={13} /> Skip exercise</button>
             </div>
           )}
 
@@ -824,22 +819,35 @@ function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number;
   );
 }
 
-/** Before the first set: sleep, soreness and energy. A rough day makes the session lighter. */
+/** Before the first set: a one-line prompt that opens to sleep, soreness and energy. Picks all three and it's done. */
 function ReadyCard({ onDone }: { onDone: (r: Readiness | 'skip') => void }) {
+  const [open, setOpen] = useState(false);
   const [r, setR] = useState<Partial<Readiness>>({});
-  const full = READY_ROWS.every((row) => r[row.key]);
+  const pick = (k: keyof Readiness, v: Level) => {
+    const n = { ...r, [k]: v };
+    setR(n);
+    if (READY_ROWS.every((row) => n[row.key])) onDone(n as Readiness);
+  };
+  if (!open) {
+    return (
+      <div className="readyline">
+        <button className="readyopen" onClick={() => setOpen(true)}><Icon name="info" size={14} /> How are you today?</button>
+        <button className="minibtn" onClick={() => onDone('skip')}>Skip</button>
+      </div>
+    );
+  }
   return (
     <div className="card readycard">
-      <div className="spread"><span className="eyebrow">How are you today?</span><button className="linkbtn" onClick={() => onDone('skip')}>Skip</button></div>
+      <div className="spread"><span className="eyebrow">How are you today?</span><button className="minibtn" onClick={() => onDone('skip')}>Skip</button></div>
       {READY_ROWS.map((row) => (
         <div key={row.key} className="readyrow">
           <span>{row.label}</span>
           <div className="seg">
-            {row.opts.map((o, i) => <button key={o} className={r[row.key] === i + 1 ? 'on' : ''} onClick={() => setR({ ...r, [row.key]: (i + 1) as Level })}>{o}</button>)}
+            {row.opts.map((o, i) => <button key={o} className={r[row.key] === i + 1 ? 'on' : ''} onClick={() => pick(row.key, (i + 1) as Level)}>{o}</button>)}
           </div>
         </div>
       ))}
-      <button className="btn sm" disabled={!full} onClick={() => full && onDone(r as Readiness)}>{full && isRoughDay(r as Readiness) ? 'Go easy today' : 'Let\'s go'}</button>
+      <div className="faint" style={{ fontSize: 11.5 }}>A rough day makes today lighter. Pick all three.</div>
     </div>
   );
 }

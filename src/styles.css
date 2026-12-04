@@ -1081,3 +1081,22 @@ textarea.textin { font-family: var(--body); }
 .modebar.deload { border: 1px solid rgba(159, 216, 255, 0.35); background: rgba(159, 216, 255, 0.07); color: #9fd8ff; justify-content: flex-start; }
 .modebar.easy { border: 1px solid rgba(255, 200, 87, 0.35); background: rgba(255, 200, 87, 0.07); color: var(--gold); }
 .deloadcard { border-color: rgba(159, 216, 255, 0.3); }
+
+/* ---------- polish ---------- */
+.minibtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255,255,255,0.04); color: var(--ink);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; flex: none; }
+.minibtn:active { transform: scale(0.97); background: rgba(255,255,255,0.08); }
+.wkmini { justify-content: flex-start; flex-wrap: wrap; }
+.readyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.readyopen { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); flex: 1; text-align: left; min-height: 32px; }
+.banners { margin-top: 14px; }
+.banner.slim { padding: 10px 14px; font-size: 13px; align-items: center; margin-bottom: 8px; }
+.banner.slim svg { width: 18px; height: 18px; flex: none; }
+.weekcheck .wcrow { font-size: 13.5px; align-items: center; }
+.weekcheck .wcrow:first-of-type { margin-top: 8px; }
+.reports { display: flex; flex-wrap: wrap; gap: 8px; }
+.stdfoot { font-size: 12px; margin-top: 12px; align-items: center; }
+.seg.mini { width: auto; }
+.seg.mini button { padding: 0 12px; height: 30px; font-size: 10px; }
