@@ -15,8 +15,7 @@ import { clearRestNotice, endsAtText, showRestNotice } from '../lib/restnotice';
 import { bucketOf } from '../lib/prwall';
 import { bucketLabel } from '../lib/stats';
 import { Icon } from '../components/Icon';
-import { PlateChips } from '../components/ToolsSheet';
-import { Barbell } from '../components/Barbell';
+import { PlateRow } from '../components/ToolsSheet';
 import { ExerciseHistory, PlateauCard } from '../components/ExerciseHistory';
 import { exerciseHistory, plateauOf } from '../lib/history';
 import { Ring } from '../components/Ring';
@@ -863,13 +862,9 @@ const plateText = (w: number, bar: number, plates: number[]) => {
 function Plates({ weight, bar, plates, oneSide }: { weight: number; bar: number; plates: number[]; oneSide?: boolean }) {
   const m = plateMath(oneSide ? weight * 2 : weight, bar, plates);
   return (
-    <div className="platebar live">
-      <Barbell perSide={m.perSide} size={34} oneSide={oneSide} />
-      <div className="pb-text">
-        <span>{oneSide ? 'Load' : bar ? `${bar} lb bar${m.perSide.length ? ' + each side' : ''}` : 'Each side'}</span>
-        <span className="pb-chips">{m.perSide.length ? <PlateChips perSide={m.perSide} /> : <b className="faint">{bar ? 'empty bar' : 'no plates'}</b>}</span>
-        {!m.exact && <span style={{ color: 'var(--gold)' }}>closest {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
-      </div>
+    <div className="platebar">
+      {m.perSide.length ? <PlateRow perSide={m.perSide} oneSide={oneSide} /> : <span>{bar ? `Empty ${bar} lb bar` : 'No plates'}</span>}
+      {!m.exact && <span style={{ color: 'var(--gold)' }}>closest {oneSide ? m.loaded / 2 : m.loaded} lb</span>}
     </div>
   );
 }
