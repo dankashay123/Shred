@@ -26,23 +26,25 @@ export function suggestWeight(
   range: [number, number],
   excludeSessionId?: number,
   step = 5,
-): { weight: number; basis: SetLog; bumped?: boolean } | null {
+): { weight: number; basis: SetLog; bumped?: 'sets' | 'last' } | null {
   const sessions = history
-    .filter((s) => s.id !== excludeSessionId)
+    .filter((s) => s.id !== excludeSessionId && !s.skipped)
     .sort((a, b) => b.startedAt - a.startedAt);
-  // Most recent session that has a weighted set for this exercise.
-  let sets: SetLog[] = [];
-  for (const s of sessions) {
-    sets = s.sets.filter((x) => isExercise(x, exerciseId) && x.weight > 0 && x.reps > 0);
-    if (sets.length) break;
-  }
-  if (!sets.length) return null;
+  // Most recent session that has a weighted set for this exercise. A deload session is
+  // only used when there's nothing else: it was light on purpose.
+  const setsOf = (s: Session) => s.sets.filter((x) => isExercise(x, exerciseId) && x.weight > 0 && x.reps > 0);
+  const from = sessions.find((s) => !s.deload && setsOf(s).length) ?? sessions.find((s) => setsOf(s).length);
+  if (!from) return null;
+  const sets = setsOf(from);
   const best = sets.reduce((a, b) => (capacity(b) > capacity(a) ? b : a));
   const target = Math.round((range[0] + range[1]) / 2);
   const weight = Math.max(5, roundTo(capacity(best) / (1 + target / 30)));
-  // Two or more sets with 3+ reps left last time: it was too light, so go up a full step on top.
-  const easy = sets.filter((x) => (x.rir ?? 0) >= 3).length >= 2;
-  return easy ? { weight: Math.max(weight, best.weight) + step, basis: best, bumped: true } : { weight, basis: best };
+  if (from.deload) return { weight, basis: best };
+  // Too light last time, so go up a step on top: two sets with 3+ reps left, or
+  // 2+ left even on the last set (when you're most tired).
+  const lastSet = sets.reduce((a, b) => (b.set > a.set || (b.set === a.set && b.at > a.at) ? b : a));
+  const bumped = sets.filter((x) => (x.rir ?? 0) >= 3).length >= 2 ? 'sets' : (lastSet.rir ?? 0) >= 2 ? 'last' : undefined;
+  return bumped ? { weight: Math.max(weight, best.weight) + step, basis: best, bumped } : { weight, basis: best };
 }
 
 /**

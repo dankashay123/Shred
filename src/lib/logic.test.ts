@@ -481,7 +481,7 @@ describe('abs out of the plan, skip, pace, comeback, effort bump', () => {
     const mk = (rir: number) => [{ id: 1, week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null, 
       sets: [1, 2].map((n) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: n, weight: 135, reps: 8, rir, at })) }];
     const easy = suggestWeight(mk(3), 'bench-press', [6, 8], undefined, 10)!;
-    expect(easy.bumped).toBe(true);
+    expect(easy.bumped).toBe('sets');
     expect(easy.weight).toBeGreaterThanOrEqual(145);
     expect(suggestWeight(mk(1), 'bench-press', [6, 8])!.bumped).toBeUndefined();
   });
@@ -565,5 +565,34 @@ describe('readiness and deload', () => {
     expect(isDeloadWeek(ws(now), now)).toBe(true);
     expect(isDeloadWeek(ws(now) - 7 * 864e5, now)).toBe(false);
     expect(isDeloadWeek(undefined, now)).toBe(false);
+  });
+});
+
+import { monthRecap, defaultMonth } from './monthly';
+describe('auto-bump and monthly recap', () => {
+  const at = new Date(2026, 9, 5).getTime();
+  const ses = (id: number, t: number, w: number, rirs: number[], extra: Partial<Session> = {}): Session => ({
+    id, week: 1, workout: 1, startedAt: t, finishedAt: t + 1, swaps: {}, cursor: 0, timer: null, drop: null, ...extra,
+    sets: rirs.map((rir, i) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: i + 1, weight: w, reps: 10, rir, at: t + i })),
+  });
+  it('bumps when even the last set had 2+ reps left', () => {
+    const s = suggestWeight([ses(1, at, 185, [1, 1, 2])], 'bench-press', [9, 11])!;
+    expect(s.bumped).toBe('last');
+    expect(s.weight).toBeGreaterThan(185);
+    expect(suggestWeight([ses(1, at, 185, [1, 1, 0])], 'bench-press', [9, 11])!.bumped).toBeUndefined();
+  });
+  it('ignores a deload session when there is a real one', () => {
+    const s = suggestWeight([ses(1, at, 185, [0, 0, 0]), ses(2, at + 864e5, 135, [3, 3, 3], { deload: true })], 'bench-press', [9, 11])!;
+    expect(s.basis.weight).toBe(185);
+    expect(s.bumped).toBeUndefined();
+  });
+  it('ranks the month\'s gains against your best before it', () => {
+    const nov = new Date(2026, 10, 1).getTime();
+    const r = monthRecap([ses(1, at, 185, [0]), ses(2, nov + 3 * 864e5, 205, [0])], nov);
+    expect(r.workouts).toBe(1);
+    expect(r.top[0].name).toBe('Bench Press');
+    expect(Math.round(r.top[0].pct)).toBe(11);
+    expect(defaultMonth([ses(2, nov + 3 * 864e5, 205, [0])], new Date(2026, 11, 3).getTime())).toBe(nov);
+    expect(defaultMonth([], new Date(2026, 11, 3).getTime())).toBe(new Date(2026, 11, 1).getTime());
   });
 });
