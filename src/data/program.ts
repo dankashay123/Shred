@@ -57,14 +57,13 @@ const build = (week: number, rows: Row[][]): Week => ({
 
 // ---------- Phase 1 (weeks 1-3) ----------
 
-const p1w1 = (a: string, b = a, c = a): Row[] => [
+const p1w1 = (a: string, b = a): Row[] => [
   ['Bench Press', 4, a],
   ['Incline Dumbbell Press', 3, a],
   ['Decline Smith Machine Press', 3, a],
   ['Dips', 4, a],
   ['Close-Grip Bench Press', 4, a],
   ['Cable Crunch', 3, b],
-  ['Smith Machine Hip Thrust', 3, c],
 ];
 const p1w2 = (a: string, b: string, c: string): Row[] => [
   ['Barbell Shoulder Press', 4, a],
@@ -181,8 +180,8 @@ const p2w6 = (r: string): Row[] => [
 
 export const PROGRAM: Week[] = [
   build(1, [p1w1('9-11'), p1w2('9-11', '9-11', '9-11'), p1w3('9-11', '9-11'), p1w4('12-15'), p1w5('12-15'), p1w6('12-15')]),
-  build(2, [p1w1('6-8', '7-8', '7-8'), p1w2('6-8', '6-8', '7-8'), p1w3('6-8', '6-8'), p1w4('16-20'), p1w5('16-20'), p1w6('16-20')]),
-  build(3, [p1w1('2-5', '5-6', '5-6'), p1w2('2-5', '4-5', '5-6'), p1w3('2-5', '4-5'), p1w4('21-30'), p1w5('21-30'), p1w6('21-30')]),
+  build(2, [p1w1('6-8', '7-8'), p1w2('6-8', '6-8', '7-8'), p1w3('6-8', '6-8'), p1w4('16-20'), p1w5('16-20'), p1w6('16-20')]),
+  build(3, [p1w1('2-5', '5-6'), p1w2('2-5', '4-5', '5-6'), p1w3('2-5', '4-5'), p1w4('21-30'), p1w5('21-30'), p1w6('21-30')]),
   build(4, [p2w1('9-11'), p2w2('9-11'), p2w3('9-11'), p2w4('12-15'), p2w5('12-15'), p2w6('12-15')]),
   build(5, [p2w1('6-8', '7-8', HLR_NOTE), p2w2('6-8', '7-8'), p2w3('6-8'), p2w4('16-20'), p2w5('16-20'), p2w6('16-20')]),
   build(6, [p2w1('2-5', '4-5', HLR_NOTE), p2w2('2-5', '4-5'), p2w3('2-5', '4-5'), p2w4('21-30'), p2w5('21-30'), p2w6('21-30')]),
