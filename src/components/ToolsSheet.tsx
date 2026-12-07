@@ -4,7 +4,6 @@ import { plateMath, warmups } from '../lib/plates';
 import { BAR, GYM, snapLoad } from '../lib/gear';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
-import { Barbell } from './Barbell';
 
 type Tool = 'plates' | 'max' | 'warmup';
 
@@ -20,16 +19,25 @@ export function PlateChips({ perSide }: { perSide: number[] }) {
   return <>{groups.map(([p, n], i) => <span key={i} className={`plate p${String(p).replace('.', '_')}`}>{p}{n > 1 && <i>×{n}</i>}</span>)}</>;
 }
 
+/** Plates as numbered squares either side of a plain line: [25][45×2] ——— [45×2][25]. One side only for a lever you load on one end. */
+export function PlateRow({ perSide, oneSide, label }: { perSide: number[]; oneSide?: boolean; label?: string }) {
+  const side = <PlateChips perSide={perSide} />;
+  const left = <PlateChips perSide={[...perSide].reverse()} />;
+  return (
+    <div className="platerow">
+      {!oneSide && <span className="pr-side l">{left}</span>}
+      <span className="pr-bar">{label && <em>{label}</em>}</span>
+      <span className="pr-side">{side}</span>
+    </div>
+  );
+}
+
 function Plates({ weight, bar, plates }: { weight: number; bar: number; plates: number[] }) {
   const m = plateMath(weight, bar, plates);
   return (
-    <div className="toolbar-viz">
-      <Barbell perSide={m.perSide} size={76} label={`${bar} lb`} />
-      <div className="platebar" style={{ justifyContent: 'center' }}>
-        <span>{m.perSide.length ? 'Each side:' : 'Just the bar'}</span>
-        <PlateChips perSide={m.perSide} />
-        {!m.exact && <span style={{ color: 'var(--gold)' }}>· closest load {m.loaded} lb</span>}
-      </div>
+    <div className="stack" style={{ gap: 8 }}>
+      {m.perSide.length ? <PlateRow perSide={m.perSide} label={`${bar} lb bar`} /> : <p className="muted" style={{ fontSize: 13, margin: 0 }}>Just the {bar} lb bar.</p>}
+      {!m.exact && <span style={{ color: 'var(--gold)', fontSize: 12, fontFamily: 'var(--mono)' }}>Closest load {m.loaded} lb</span>}
     </div>
   );
 }
