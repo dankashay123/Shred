@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DROPSET_HOW, slug, type Exercise } from '../data/program';
 import { swapOptions } from '../data/alternatives';
-import { BAR, GYM, LOAD_LABEL, equipFromLoad, equipOf, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
+import { BAR, FIXED_BARS, FIXED_NAME, GYM, LOAD_LABEL, equipFromLoad, equipOf, isFixed, isTwoSided, loadGuess, snapLoad, stepFor, stepLoad, type LoadAs } from '../lib/gear';
 import { paceOf, usualMinutes } from '../lib/pace';
 import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
 import { restBefore } from '../lib/rest-trend';
@@ -331,6 +331,13 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const oneSide = equip === 'oneside';
   const plateBar = twoSided || oneSide ? 0 : bar;
   const showPlates = barbell || twoSided || oneSide;
+  // Barbell lifts can also be done with the pre-weighted bars on the rack.
+  const fixed = isFixed(equip) ? (equip as 'fixedStraight' | 'fixedEz') : null;
+  const barLift = barbell || !!fixed || loadGuess(perfKey, perfName) === 'barbell';
+  const setLoad = (l: LoadAs) => {
+    void saveSettings({ loadAs: { ...settings.loadAs, [perfKey]: l } });
+    setWeight(snapLoad(weight, equipFromLoad(l), gear, bar));
+  };
   const plates = [...gear.plates].sort((a, b) => b - a);
   const showWarmup = !exDone && logged.length === 0 && workout.focus === 'Multi-joint' && weight > 0
     && (session.cursor === 0 || ex.reps[1] <= 8);
@@ -556,6 +563,20 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
           )}
           {!exDone && !dropHere && <EffortPicker value={rir} onChange={setRir} />}
 
+          {!exDone && barLift && (
+            <div className="seg mini barpick" role="group" aria-label="Which bar">
+              {([['barbell', 'Plates'], ['fixedStraight', 'Fixed bar'], ['fixedEz', 'Fixed EZ']] as const).map(([l, t]) => (
+                <button key={l} className={(l === 'barbell' ? barbell : equip === l) ? 'on' : ''} onClick={() => setLoad(l)}>{t}</button>
+              ))}
+            </div>
+          )}
+          {!exDone && fixed && weight > 0 && (
+            <div className="platebar fixedbar">
+              <span className="plate fixed">{weight}</span>
+              <span>Grab the <b>{weight} lb {FIXED_NAME[fixed]}</b></span>
+              {weight >= FIXED_BARS[FIXED_BARS.length - 1] && <span className="faint">· heaviest on the rack. Switch to Plates to go up</span>}
+            </div>
+          )}
           {!exDone && showPlates && weight > 0 && <Plates weight={weight} bar={plateBar} plates={plates} oneSide={oneSide} />}
 
           {!exDone && (
@@ -670,11 +691,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
         <p className="muted" style={{ fontSize: 13.5, marginTop: -6 }}>Sets the weight steps and the plate math for this lift. Saved for next time.</p>
         <div className="stack" style={{ gap: 8 }}>
           {(Object.keys(LOAD_LABEL) as LoadAs[]).map((l) => (
-            <button key={l} className={`listbtn ${loadNow === l ? 'cur' : ''}`} onClick={() => {
-              void saveSettings({ loadAs: { ...settings.loadAs, [perfKey]: l } });
-              setWeight(snapLoad(weight, equipFromLoad(l), gear, bar));
-              setSheet(null);
-            }}>
+            <button key={l} className={`listbtn ${loadNow === l ? 'cur' : ''}`} onClick={() => { setLoad(l); setSheet(null); }}>
               <span className="ix">{loadNow === l ? <Icon name="check" size={18} /> : ''}</span>
               <span className="nm">{LOAD_LABEL[l]}</span>
             </button>
