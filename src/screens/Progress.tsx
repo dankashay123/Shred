@@ -22,6 +22,7 @@ import { absAsSessions, useAbs } from '../lib/abs';
 import { ReviewSheet } from '../components/ReviewSheet';
 import { StandardsCard } from '../components/Standards';
 import { loggedExercises, plateauOf } from '../lib/history';
+import { MonthRecapCard } from '../components/MonthRecap';
 
 function Spark({ values, w = 84, h = 28 }: { values: number[]; w?: number; h?: number }) {
   if (values.length < 2) return <svg width={w} height={h} />;
@@ -105,6 +106,8 @@ export function Progress({ sessions, settings, canReopen, onReopen, onReport }: 
             </button>
           ))}
       </div>
+
+      <MonthRecapCard sessions={sessions} onLift={(key, name) => setExOpen({ key, name })} />
 
       <div className="h2">Strength · tap for history</div>
       {exercises.length === 0 ? (
