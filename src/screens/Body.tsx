@@ -9,7 +9,6 @@ import { addPhoto, photoLabel } from '../lib/photos';
 import { PhotoCompare } from '../components/PhotoCompare';
 import { LockButton, LockedPhotos, usePhotoLock } from '../components/PhotoLock';
 import { usePhotosOpen } from '../lib/lock';
-import { CheckInSheet, getCheckIns, kcalText } from '../components/CheckInSheet';
 
 const MEASURES: { key: keyof BodyEntry; label: string }[] = [
   { key: 'waist', label: 'Waist' },
@@ -59,8 +58,6 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
   const lock = usePhotoLock();
   const photosOpen = usePhotosOpen(lock);
   const urls = usePhotoUrls(photosOpen ? photos : undefined);
-  const checkins = useLiveQuery(() => getCheckIns(), []);
-  const [ciOpen, setCiOpen] = useState(false);
   const [w, setW] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [mOpen, setMOpen] = useState(false);
@@ -69,7 +66,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
   const [compare, setCompare] = useState<[number, number] | null>(null);
   const [label, setLabel] = useState<string | null>(null);
 
-  if (!entries || !photos || !checkins) return null;
+  if (!entries || !photos) return null;
 
   const trend = weightTrend(entries);
   const last = trend[trend.length - 1];
@@ -87,7 +84,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
     const newBw = Math.round(t[t.length - 1].trend);
     await saveSettings({ bodyweight: newBw });
     setW('');
-    setMsg(`Saved. Fuel targets now use ${newBw} lb.`);
+    setMsg(`Saved. Strength standards now use ${newBw} lb.`);
   }
 
   async function saveMeasures() {
@@ -127,7 +124,7 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
           </>
         ) : (
           <p className="muted" style={{ fontSize: 14, lineHeight: 1.5, margin: '10px 0 0' }}>
-            Weigh in a few times a week, ideally in the morning before eating. The trend line smooths out water swings, and each weigh-in updates your Fuel targets.
+            Weigh in a few times a week, ideally in the morning before eating. The trend line smooths out water swings.
           </p>
         )}
         <div className="row" style={{ marginTop: 16 }}>
@@ -137,33 +134,6 @@ export function Body({ sessions, settings }: { sessions: Session[]; settings: Se
         </div>
         {msg && <div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{msg}</div>}
       </div>
-
-      {/* weekly check-ins */}
-      <div className="h2 spread">
-        <span>Weekly check-ins</span>
-        <button className="chip accent" onClick={() => setCiOpen(true)}><Icon name="scale" size={13} /> Check in</button>
-      </div>
-      {checkins.length === 0 ? (
-        <div className="card muted" style={{ fontSize: 14, lineHeight: 1.5 }}>
-          Once a week: weigh in, measure your waist, take a photo, and see whether your calories need a nudge to stay at 0.5–1.25% a week.
-        </div>
-      ) : (
-        <div className="card">
-          {[...checkins].reverse().slice(0, 6).map((c) => (
-            <div key={c.at} className="cirow">
-              <span className="nm">{fmtDate(c.at)}<span className="faint">{c.weight != null ? `${c.weight.toFixed(1)} lb` : 'no weight'}{c.change != null ? ` · ${signed(c.change)} lb/wk` : ''}{c.waistChange != null ? ` · waist ${signed(c.waistChange, 2)}"` : ''}</span></span>
-              <span className={`chip ${c.adjust ? 'accent' : ''}`}>{c.adjust ? kcalText(c.adjust) : c.verdict === 'nodata' ? 'no data' : 'kept'}</span>
-            </div>
-          ))}
-          {settings.kcalAdjust !== 0 && (
-            <div className="spread faint" style={{ fontSize: 12.5, marginTop: 10 }}>
-              <span>Fuel targets include {kcalText(settings.kcalAdjust)} a day</span>
-              <button className="linkbtn" style={{ fontSize: 12.5 }} onClick={() => { if (confirm('Go back to the plan\'s own calorie targets?')) void saveSettings({ kcalAdjust: 0 }); }}>Reset</button>
-            </div>
-          )}
-        </div>
-      )}
-      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
 
       {/* measurements */}
       <div className="h2 spread">

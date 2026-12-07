@@ -1,18 +1,12 @@
-// Week in review: one Monday–Sunday week of training, abs, food and body, vs the week before.
-import { type BodyEntry, type DayLog, type Session, type Settings } from './db';
+// Week in review: one Monday–Sunday week of training, abs and body, vs the week before.
+import { type BodyEntry, type Session } from './db';
 import { prsIn, sessionStats } from './logic';
 import { weightTrend } from './stats';
 import { workoutResults } from './history';
 import { weekStart, type AbSession } from './abs';
-import { weekOn } from './csv';
-import { mealPlan, nutriPhase, targets } from '../data/nutrition';
-import { PLAN_ITEM_MACROS, sumMacros } from '../data/foods';
-import { adjustTargets, type CheckIn } from './checkin';
 import { AB_PER_WEEK } from '../data/abs';
 
 const DAY = 864e5;
-const pad = (n: number) => String(n).padStart(2, '0');
-const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 export interface WeekReview {
   start: number;
@@ -29,24 +23,14 @@ export interface WeekReview {
   topGain: { name: string; change: number } | null;
   wins: { won: number; of: number }; // lifts that beat last time
   weight: { from: number; to: number } | null;
-  foodDays: number; // days with anything logged
-  proteinDays: number; // days at 90%+ of the protein target
-  checkedIn: boolean;
   notes: { at: number; text: string }[];
   deload: boolean;
   empty: boolean;
 }
 
-function proteinOn(day: string, log: DayLog, sessions: Session[]) {
-  const plan = mealPlan(nutriPhase(weekOn(day, sessions)), log.type ?? 'workout');
-  const planMacros = plan.filter((m) => log.eaten.includes(m.key)).flatMap((m) => m.items)
-    .flatMap((i) => (!i.supp && PLAN_ITEM_MACROS[i.text] ? [PLAN_ITEM_MACROS[i.text]] : []));
-  return sumMacros([...planMacros, ...(log.foods ?? [])]).p;
-}
-
 export function weekReview(
   start: number,
-  d: { sessions: Session[]; abs: AbSession[]; body: BodyEntry[]; days: Record<string, DayLog>; settings: Settings; checkins: CheckIn[] },
+  d: { sessions: Session[]; abs: AbSession[]; body: BodyEntry[] },
 ): WeekReview {
   const end = start + 7 * DAY;
   const inWeek = (t: number, from = start, to = end) => t >= from && t < to;
@@ -65,18 +49,6 @@ export function weekReview(
   const w1 = at(end), w0 = at(start);
   const weight = w1 && w0 && w1.at >= start ? { from: w0.trend, to: w1.trend } : null;
 
-  let foodDays = 0, proteinDays = 0;
-  for (let t = start; t < end; t += DAY) {
-    const key = dayKey(t + DAY / 2);
-    const log = d.days[key];
-    if (!log || (!log.eaten.length && !log.foods?.length)) continue;
-    foodDays++;
-    const bw = d.settings.bodyweight;
-    if (!bw) continue;
-    const goal = adjustTargets(targets(bw, nutriPhase(weekOn(key, d.sessions)), log.type ?? 'workout'), d.settings.kcalAdjust).p;
-    if (proteinOn(key, log, d.sessions) >= goal * 0.9) proteinDays++;
-  }
-
   const abs = d.abs.filter((x) => x.finishedAt && inWeek(x.finishedAt)).length;
   return {
     start, end,
@@ -88,11 +60,10 @@ export function weekReview(
     prs,
     topGain: top && top.change! > 0.5 ? { name: top.name, change: top.change! } : null,
     wins: { won: results.filter((r) => r.change! > 0.5).length, of: results.length },
-    weight, foodDays, proteinDays,
-    checkedIn: d.checkins.some((c) => inWeek(c.at)),
+    weight,
     deload: wk.some((s) => s.deload),
     notes: wk.filter((s) => s.note).map((s) => ({ at: s.startedAt, text: s.note! })),
-    empty: !wk.length && !abs && !foodDays && !d.body.some((e) => inWeek(e.at)),
+    empty: !wk.length && !abs && !d.body.some((e) => inWeek(e.at)),
   };
 }
 

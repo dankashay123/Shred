@@ -14,14 +14,12 @@ import { Workout } from './screens/Workout';
 import { Summary } from './screens/Summary';
 import { AbWorkout } from './screens/AbWorkout';
 import { abPosition, saveAb, useAbs, type AbSession } from './lib/abs';
-import { Fuel } from './screens/Fuel';
 import { Report } from './screens/Report';
 
-export type Tab = 'home' | 'program' | 'fuel' | 'progress' | 'settings';
+export type Tab = 'home' | 'program' | 'progress' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'Today', icon: 'home' },
   { id: 'program', label: 'Program', icon: 'calendar' },
-  { id: 'fuel', label: 'Fuel', icon: 'fork' },
   { id: 'progress', label: 'Progress', icon: 'chart' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
@@ -140,7 +138,6 @@ export default function App() {
             onStart={start} onResume={() => { unlockAudio(); setInWorkout(true); }} onGo={(t) => { setTab(t); window.scrollTo(0, 0); }} onReport={setReportRound} abs={abs} onAbs={startAbs} />
         )}
         {tab === 'program' && <Program sessions={sessions} settings={settings} active={active} />}
-        {tab === 'fuel' && <Fuel sessions={sessions} settings={settings} />}
         {tab === 'progress' && <Progress sessions={sessions} settings={settings} canReopen={!active} onReopen={reopen} onReport={setReportRound} />}
         {tab === 'settings' && <SettingsScreen settings={settings} persisted={persisted} sessionCount={sessions.filter((s) => s.finishedAt).length} />}
       </div>

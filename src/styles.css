@@ -126,7 +126,7 @@ input { font: inherit; color: inherit; -webkit-user-select: text; user-select: t
   position: fixed;
   left: 0; right: 0; bottom: 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 10px 4px calc(var(--safe-bottom) + 8px);
   background: linear-gradient(180deg, rgba(2, 2, 3, 0.55), rgba(2, 2, 3, 0.92));
   backdrop-filter: blur(22px) saturate(140%);
@@ -1188,7 +1188,7 @@ body::after {
 /* Tab bar: a glowing pill glides to the active tab; the icon gives a little bounce */
 .tabbar { position: fixed; }
 .tabpill {
-  position: absolute; top: 6px; left: 4px; height: 46px; width: calc((100% - 8px) / 5);
+  position: absolute; top: 6px; left: 4px; height: 46px; width: calc((100% - 8px) / 4);
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform 0.42s cubic-bezier(.3,1.35,.5,1);
   pointer-events: none;
