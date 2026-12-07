@@ -1467,3 +1467,10 @@ body::after {
 .wpv-row .nm .faint { font-family: var(--mono); font-size: 11.5px; }
 .wpv-row b { font-family: var(--display); font-weight: 400; font-size: 18px; white-space: nowrap; }
 .wpv-row b small { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: 3px; }
+
+/* fixed-weight bars */
+.barpick { margin-top: 14px; width: 100%; }
+.barpick button { height: 34px; font-size: 10.5px; }
+.fixedbar { gap: 10px; font-size: 13px; font-family: var(--body); letter-spacing: 0; }
+.fixedbar b { color: var(--text); }
+.plate.fixed { min-width: 44px; height: 30px; font-size: 13px; background: linear-gradient(180deg, #2a2833, #121117); border: 1px solid var(--line-hi); color: #fff; }

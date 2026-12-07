@@ -17,14 +17,23 @@ export const BAR = 45;
 export const isTwoSided = (name: string) => /\bdips?\b/i.test(name) && /machine|plate|loaded/i.test(name);
 
 /** How an exercise is loaded. */
-export type Equip = 'barbell' | 'plates' | 'oneside' | 'dumbbell' | 'stack' | 'other';
+export type Equip = 'barbell' | 'plates' | 'oneside' | 'dumbbell' | 'stack' | 'fixedStraight' | 'fixedEz' | 'other';
+
+/**
+ * Pre-weighted bars on the rack (LA Fitness "Iron Grip"): the number on the end is the whole
+ * weight. Straight and EZ-curl bars, 20 to 110 lb in 10s.
+ */
+export const FIXED_BARS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+export const isFixed = (e: Equip) => e === 'fixedStraight' || e === 'fixedEz';
+export const FIXED_NAME: Record<'fixedStraight' | 'fixedEz', string> = { fixedStraight: 'straight bar', fixedEz: 'EZ bar' };
 
 /** How you told the app a lift is loaded (overrides the guess from its name). */
-export type LoadAs = 'barbell' | 'both' | 'oneside' | 'stack' | 'dumbbell' | 'body';
+export type LoadAs = 'barbell' | 'fixedStraight' | 'fixedEz' | 'both' | 'oneside' | 'stack' | 'dumbbell' | 'body';
 export const LOAD_LABEL: Record<LoadAs, string> = {
-  barbell: 'Barbell (45 lb bar)', both: 'Plates on both sides, no bar', oneside: 'Plates on one side', stack: 'Pin stack', dumbbell: 'Dumbbells', body: 'Bodyweight + added weight',
+  barbell: 'Barbell (45 lb bar + plates)', fixedStraight: 'Fixed-weight straight bar', fixedEz: 'Fixed-weight EZ bar',
+  both: 'Plates on both sides, no bar', oneside: 'Plates on one side', stack: 'Pin stack', dumbbell: 'Dumbbells', body: 'Bodyweight + added weight',
 };
-const LOAD_EQUIP: Record<LoadAs, Equip> = { barbell: 'barbell', both: 'plates', oneside: 'oneside', stack: 'stack', dumbbell: 'dumbbell', body: 'other' };
+const LOAD_EQUIP: Record<LoadAs, Equip> = { barbell: 'barbell', fixedStraight: 'fixedStraight', fixedEz: 'fixedEz', both: 'plates', oneside: 'oneside', stack: 'stack', dumbbell: 'dumbbell', body: 'other' };
 export const equipFromLoad = (l: LoadAs) => LOAD_EQUIP[l];
 /** The loading the app guesses from the name. */
 export function loadGuess(id: string, name: string): LoadAs {
@@ -80,6 +89,9 @@ export function snapLoad(w: number, equip: Equip, gear: Gear, bar: number): numb
       return Math.min(gear.dbMax, Math.max(gear.dbStep, roundStep(w, gear.dbStep)));
     case 'stack':
       return Math.max(gear.stackStep, roundStep(w, gear.stackStep));
+    case 'fixedStraight':
+    case 'fixedEz':
+      return nearest(FIXED_BARS, w);
     default:
       return Math.max(0, roundStep(w, 5));
   }
@@ -96,6 +108,8 @@ export function stepFor(equip: Equip, gear: Gear): number {
       return Number.isFinite(small) ? small : 5;
     case 'dumbbell': return gear.dbStep;
     case 'stack': return gear.stackStep;
+    case 'fixedStraight':
+    case 'fixedEz': return 10;
     default: return 5;
   }
 }
