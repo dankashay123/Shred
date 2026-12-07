@@ -97,7 +97,7 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
       <div className="card stack">
         <div>
           <div style={{ fontWeight: 600 }}>Spreadsheets</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Workouts, abs, body, food and check-ins as CSV files for Numbers, Excel or Google Sheets.</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Workouts, abs and body as CSV files for Numbers, Excel or Google Sheets.</div>
         </div>
         <button className="btn sm ghost" onClick={async () => {
           const r = await exportCsv();

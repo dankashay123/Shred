@@ -77,7 +77,6 @@ describe('rounds', () => {
 
 import { plateMath, warmups, isBarbell } from './plates';
 import { GUIDES } from '../data/guides';
-import { mealPlan, targets, nutriPhase } from '../data/nutrition';
 
 describe('plates', () => {
   it('breaks a weight into plates per side', () => {
@@ -101,20 +100,6 @@ describe('guides', () => {
   it('cover every exercise', () => {
     const missing = PROGRAM.flatMap((w) => w.workouts.flatMap((wo) => wo.exercises.map((e) => e.id))).filter((id) => !GUIDES[id]);
     expect([...new Set(missing)]).toEqual([]);
-  });
-});
-
-describe('nutrition', () => {
-  it('maps weeks to nutrition phases', () => expect([1, 2, 3, 4, 5, 6].map(nutriPhase)).toEqual([1, 2, 2, 3, 3, 3]));
-  it('computes targets from bodyweight', () => {
-    expect(targets(200, 1, 'workout')).toMatchObject({ p: 300, c: 300, f: 100, kcal: 3300 });
-    expect(targets(200, 3, 'workout')).toMatchObject({ c: 100 });
-    expect(targets(200, 3, 'rest')).toMatchObject({ c: 400, cMin: true });
-  });
-  it('drops workout meals on phase I-II rest days only', () => {
-    expect(mealPlan(1, 'rest').some((m) => m.key === 'post')).toBe(false);
-    expect(mealPlan(1, 'workout').some((m) => m.key === 'post')).toBe(true);
-    expect(mealPlan(3, 'rest').some((m) => m.title === 'Lunch')).toBe(true);
   });
 });
 
@@ -270,7 +255,6 @@ describe('report card', () => {
 });
 
 import { swapOptions } from '../data/alternatives';
-import { PLAN_ITEM_MACROS, sumMacros } from '../data/foods';
 import { DEFAULT_GEAR, equipOf, snapLoad, stepLoad } from './gear';
 
 describe('smart swaps', () => {
@@ -282,18 +266,6 @@ describe('smart swaps', () => {
   it('never offers the exercise itself', () => {
     const s = swapOptions('barbell-bench-press', 'Barbell Bench Press');
     expect(s!.options.some((o) => o.name === 'Barbell Bench Press')).toBe(false);
-  });
-});
-
-describe('food log', () => {
-  it('every plan food has macros', () => {
-    const missing = new Set<string>();
-    for (const phase of [1, 2, 3] as const) for (const day of ['workout', 'rest'] as const)
-      mealPlan(phase, day).flatMap((m) => m.items).forEach((i) => { if (!i.supp && !PLAN_ITEM_MACROS[i.text]) missing.add(i.text); });
-    expect([...missing]).toEqual([]);
-  });
-  it('sums servings', () => {
-    expect(sumMacros([{ p: 10, c: 20, f: 5, n: 2 }, { p: 1, c: 1, f: 1, kcal: 100 }])).toEqual({ p: 21, c: 41, f: 11, kcal: 2 * 165 + 100 });
   });
 });
 
@@ -319,68 +291,8 @@ describe('gym equipment', () => {
   });
 });
 
-import { adjustTargets, isDue, verdictFor, weekOfBody } from './checkin';
-import { cleanCode, parseProduct } from './barcode';
 
-describe('weekly check-in', () => {
-  const D = 864e5, now = Date.UTC(2026, 11, 20);
-  const series = (perDay: number) => Array.from({ length: 12 }, (_, i) => ({ at: now - (11 - i) * D, weight: 200 + perDay * i }));
-  it('reads the weekly rate from the trend', () => {
-    const wk = weekOfBody(series(-0.25), now);
-    expect(wk.rate!).toBeGreaterThan(0.5);
-    expect(wk.change!).toBeLessThan(0);
-  });
-  it('suggests eating less when the scale stalls, more when losing too fast', () => {
-    expect(verdictFor(weekOfBody(series(0), now), 'cut', false, 0).suggest).toBe(-150);
-    expect(verdictFor(weekOfBody(series(0.1), now), 'cut', false, 0).suggest).toBe(-250);
-    expect(verdictFor(weekOfBody(series(-0.6), now), 'cut', false, 0).suggest).toBe(150);
-    expect(verdictFor(weekOfBody(series(-0.6), now), 'cut', true, 0).kind).toBe('water');
-    expect(verdictFor(weekOfBody(series(-0.25), now), 'cut', false, 0).kind).toBe('hold');
-  });
-  it('trusts a shrinking waist over a stalled scale', () => {
-    const b = [...series(0), { at: now - 8 * D, waist: 36 }, { at: now, waist: 35.5 }];
-    expect(verdictFor(weekOfBody(b, now), 'cut', false, 0).kind).toBe('recomp');
-  });
-  it('caps the total adjustment', () => {
-    expect(verdictFor(weekOfBody(series(0), now), 'cut', false, -550).suggest).toBe(-50);
-  });
-  it('needs a week of weigh-ins', () => {
-    expect(verdictFor(weekOfBody([{ at: now, weight: 200 }], now), 'cut', false, 0).kind).toBe('nodata');
-    expect(isDue([], [{ at: now - 3 * D, weight: 200 }], now)).toBe(false);
-    expect(isDue([], [{ at: now - 7 * D, weight: 200 }], now)).toBe(true);
-  });
-  it('moves carbs and fat, never protein', () => {
-    const t = adjustTargets({ p: 200, c: 200, f: 60, kcal: 2140 }, -150);
-    expect(t.p).toBe(200);
-    expect(t.c).toBeLessThan(200);
-    expect(t.f).toBeLessThan(60);
-    expect(Math.abs(t.kcal - 1990)).toBeLessThan(10);
-  });
-});
-
-describe('barcodes', () => {
-  it('cleans codes', () => {
-    expect(cleanCode(' 0 12345 67890 5 ')).toBe('012345678905');
-    expect(cleanCode('123')).toBeNull();
-  });
-  it('reads per-serving and per-100g facts', () => {
-    const s = parseProduct('1', { brands: 'Quest, Inc', product_name: 'Protein Bar', serving_size: '60 g', serving_quantity: 60,
-      nutriments: { proteins_100g: 35, carbohydrates_100g: 36.7, fat_100g: 13.3, 'energy-kcal_100g': 333, proteins_serving: 21, carbohydrates_serving: 22, fat_serving: 8, 'energy-kcal_serving': 200 } })!;
-    expect(s.name).toBe('Quest Protein Bar');
-    expect(s.serving).toMatchObject({ p: 21, c: 22, f: 8, kcal: 200, label: '60 g' });
-    expect(s.per100).toMatchObject({ p: 35, label: '100 g' });
-  });
-  it('works out a serving from per-100g values', () => {
-    const s = parseProduct('2', { product_name: 'Oats', serving_quantity: '40', nutriments: { proteins_100g: 13, carbohydrates_100g: 68, fat_100g: 7, energy_100g: 1590 } })!;
-    expect(s.serving).toMatchObject({ p: 5.2, c: 27.2, f: 2.8, kcal: 152 });
-    expect(s.per100!.kcal).toBe(380);
-  });
-  it('gives up without nutrition facts', () => {
-    expect(parseProduct('3', { product_name: 'Mystery' })).toBeNull();
-  });
-});
-
-import { bodyCsv, foodCsv, toCsv, workoutsCsv } from './csv';
+import { bodyCsv, toCsv, workoutsCsv } from './csv';
 
 describe('plates beyond greedy', () => {
   it('finds exact loads greedy misses', () => {
@@ -403,9 +315,7 @@ describe('spreadsheet export', () => {
     expect(csv[1]).toContain('Week 1 · Workout 1,Bench Press,1,185,10,3+,2660,135x6');
     expect(csv[2]).toContain('(skipped)');
   });
-  it('totals plan meals and extras', () => {
-    const csv = foodCsv([{ day: '2026-12-03', log: { eaten: ['b1'], foods: [{ name: 'Banana', p: 1, c: 27, f: 0.4, n: 2, at: 0 }] } }], []);
-    expect(csv).toContain('Extra,Banana,2,2,54,0.8,');
+  it('writes body rows', () => {
     expect(bodyCsv([{ at: Date.UTC(2026, 11, 3, 12), weight: 190.4 }])).toContain(',190.4,,');
   });
 });
@@ -453,7 +363,6 @@ import { abPosition, absAsSessions, weekStart, type AbSession } from './abs';
 import { weekReview } from './review';
 import { standingFor, STANDARDS } from './standards';
 import { absCsv } from './csv';
-import { DEFAULT_SETTINGS } from './db';
 
 describe('abs extra credit', () => {
   const now = new Date(2026, 11, 10, 18).getTime(); // a Thursday
@@ -486,7 +395,7 @@ describe('week in review', () => {
   it('sums the week and compares with the one before', () => {
     const r = weekReview(start, {
       sessions: [s(-6, 180), s(1, 190), s(3, 195)], abs: [{ id: 1, kind: 1, startedAt: start + 2 * D, finishedAt: start + 2 * D + 1, sets: [] }],
-      body: [{ at: start - D, weight: 200 }, { at: start + 5 * D, weight: 198 }], days: {}, settings: { ...DEFAULT_SETTINGS, bodyweight: 200 }, checkins: [],
+      body: [{ at: start - D, weight: 200 }, { at: start + 5 * D, weight: 198 }],
     });
     expect(r).toMatchObject({ workouts: 2, prevWorkouts: 1, abs: 1, absGoal: 2 });
     expect(r.prs.length).toBe(2);

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type DayLog, type Session, type Settings } from '../lib/db';
+import { db, type Session, type Settings } from '../lib/db';
 import { getAbs, weekStart } from '../lib/abs';
-import { getCheckIns } from './CheckInSheet';
 import { defaultReviewWeek, headline, weekReview } from '../lib/review';
 import { Sheet } from './Sheet';
 import { Icon } from './Icon';
@@ -15,15 +14,14 @@ const signed = (n: number, d = 1) => { const r = Number(n.toFixed(d)); return `$
 export const markReviewSeen = (start: number) => db.kv.put({ key: 'reviewSeen', value: start });
 export const getReviewSeen = async () => ((await db.kv.get('reviewSeen'))?.value as number | undefined) ?? 0;
 
-export function ReviewSheet({ open, onClose, sessions, settings }: { open: boolean; onClose: () => void; sessions: Session[]; settings: Settings }) {
+export function ReviewSheet({ open, onClose, sessions }: { open: boolean; onClose: () => void; sessions: Session[]; settings?: Settings }) {
   const [start, setStart] = useState(() => defaultReviewWeek());
   const data = useLiveQuery(async () => {
-    const [abs, body, kv, checkins] = await Promise.all([getAbs(), db.body.toArray(), db.kv.where('key').startsWith('day:').toArray(), getCheckIns()]);
-    const days = Object.fromEntries(kv.map((r) => [r.key.slice(4), r.value as DayLog]));
-    return { abs, body, days, checkins };
+    const [abs, body] = await Promise.all([getAbs(), db.body.toArray()]);
+    return { abs, body };
   }, []);
   if (!open || !data) return null;
-  const r = weekReview(start, { sessions, settings, ...data });
+  const r = weekReview(start, { sessions, ...data });
   const thisWeek = weekStart(Date.now());
   const close = () => { void markReviewSeen(defaultReviewWeek()); onClose(); };
 
@@ -60,13 +58,14 @@ export function ReviewSheet({ open, onClose, sessions, settings }: { open: boole
         ))}
       </div>
 
-      <div className="h2">Body & fuel</div>
-      <div className="card stack" style={{ gap: 10 }}>
-        <div className="spread"><span>Weight trend</span><b className="num">{r.weight ? `${signed(r.weight.to - r.weight.from)} lb` : '—'}</b></div>
-        <div className="spread"><span>Days you hit protein</span><b className="num">{settings.bodyweight ? `${r.proteinDays}/7` : '—'}</b></div>
-        <div className="spread"><span>Days with food logged</span><b className="num">{r.foodDays}/7</b></div>
-        <div className="spread"><span>Weekly check-in</span><b>{r.checkedIn ? <span className="abs-c">Done</span> : <span className="faint">Not this week</span>}</b></div>
-      </div>
+      {r.weight && (
+        <>
+          <div className="h2">Body</div>
+          <div className="card stack" style={{ gap: 10 }}>
+            <div className="spread"><span>Weight trend</span><b className="num">{signed(r.weight.to - r.weight.from)} lb</b></div>
+          </div>
+        </>
+      )}
       {r.notes.length > 0 && (
         <>
           <div className="h2">Your notes</div>
@@ -75,7 +74,7 @@ export function ReviewSheet({ open, onClose, sessions, settings }: { open: boole
           </div>
         </>
       )}
-      <p className="faint" style={{ fontSize: 12, marginTop: 12 }}>Weeks run Monday to Sunday. Protein counts days at 90% or more of the target.</p>
+      <p className="faint" style={{ fontSize: 12, marginTop: 12 }}>Weeks run Monday to Sunday.</p>
     </Sheet>
   );
 }

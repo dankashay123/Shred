@@ -1,9 +1,6 @@
 // Spreadsheet export: one CSV per kind of data, for Numbers / Excel / Google Sheets.
-import { db, roundOf, type BodyEntry, type DayLog, type Session } from './db';
+import { db, roundOf, type BodyEntry, type Session } from './db';
 import { labelFor, planOf } from './plan';
-import { mealPlan, nutriPhase, type DayType } from '../data/nutrition';
-import { PLAN_ITEM_MACROS, kcalOf, sumMacros } from '../data/foods';
-import type { CheckIn } from './checkin';
 import type { AbSession } from './abs';
 import { AB_EXERCISES, AB_WORKOUTS } from '../data/abs';
 
@@ -38,32 +35,6 @@ export function bodyCsv(body: BodyEntry[]) {
     [...body].sort((a, b) => a.at - b.at).map((b) => [date(b.at), time(b.at), b.weight, b.waist, b.chest, b.arm, b.hips, b.thigh]));
 }
 
-/** Plan week on a given day, from the last 6-week-plan workout before it (for the nutrition phase). */
-export function weekOn(day: string, sessions: Session[]) {
-  const end = new Date(`${day}T23:59:59`).getTime();
-  const last = sessions.filter((s) => s.startedAt <= end).sort((a, b) => b.startedAt - a.startedAt)[0];
-  return !last ? 1 : planOf(last) === 'custom' ? 6 : last.week;
-}
-
-export function foodCsv(days: { day: string; log: DayLog }[], sessions: Session[]) {
-  const rows: Cell[][] = [];
-  for (const { day, log } of [...days].sort((a, b) => a.day.localeCompare(b.day))) {
-    const type: DayType = log.type ?? 'workout';
-    const plan = mealPlan(nutriPhase(weekOn(day, sessions)), type);
-    for (const m of plan.filter((m) => !m.supp && log.eaten.includes(m.key))) {
-      const t = sumMacros(m.items.flatMap((i) => (!i.supp && PLAN_ITEM_MACROS[i.text] ? [PLAN_ITEM_MACROS[i.text]] : [])));
-      rows.push([day, type === 'rest' ? 'Rest' : 'Training', 'Plan meal', m.title, 1, t.p, t.c, t.f, t.kcal]);
-    }
-    for (const f of log.foods ?? []) rows.push([day, type === 'rest' ? 'Rest' : 'Training', 'Extra', f.name, f.n, f.p * f.n, f.c * f.n, f.f * f.n, kcalOf(f) * f.n]);
-  }
-  return toCsv(['Date', 'Day', 'Source', 'Food', 'Servings', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'kcal'], rows);
-}
-
-export function checkinsCsv(list: CheckIn[]) {
-  return toCsv(['Date', 'Trend weight (lb)', 'Change per week (lb)', 'Rate (% per week)', 'Waist (in)', 'Waist change (in)', 'Result', 'Calorie change'],
-    list.map((c) => [date(c.at), c.weight, c.change, c.rate, c.waist, c.waistChange, c.verdict, c.adjust || null]));
-}
-
 export function absCsv(list: AbSession[]) {
   const rows: Cell[][] = [];
   for (const s of [...list].filter((x) => x.finishedAt).sort((a, b) => a.startedAt - b.startedAt)) {
@@ -75,16 +46,12 @@ export function absCsv(list: AbSession[]) {
 
 export async function buildCsvFiles(): Promise<File[]> {
   const [sessions, body, kv] = await Promise.all([db.sessions.toArray(), db.body.toArray(), db.kv.toArray()]);
-  const days = kv.filter((r) => r.key.startsWith('day:')).map((r) => ({ day: r.key.slice(4), log: r.value as DayLog }));
-  const checkins = (kv.find((r) => r.key === 'checkins')?.value as CheckIn[] | undefined) ?? [];
   const stamp = date(Date.now());
   // A byte-order mark so Excel opens the files as UTF-8 (½, ×, accents).
   const file = (name: string, text: string) => new File(['﻿' + text], `shred-${name}-${stamp}.csv`, { type: 'text/csv' });
   return [
     file('workouts', workoutsCsv(sessions)),
     file('body', bodyCsv(body)),
-    file('food', foodCsv(days, sessions)),
-    file('checkins', checkinsCsv(checkins)),
     file('abs', absCsv((kv.find((r) => r.key === 'abs')?.value as AbSession[] | undefined) ?? [])),
   ];
 }

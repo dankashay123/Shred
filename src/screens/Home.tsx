@@ -12,8 +12,6 @@ import { GROUP_LABEL, GROUPS } from '../lib/muscles';
 import { absAsSessions } from '../lib/abs';
 import { exportBackup } from '../lib/backup';
 import { Icon } from '../components/Icon';
-import { CheckInSheet, getCheckIns } from '../components/CheckInSheet';
-import { isDue } from '../lib/checkin';
 import { Ring } from '../components/Motion';
 import { WeekComplete } from '../components/WeekComplete';
 import { WeekPreviewCard } from '../components/WeekPreview';
@@ -58,9 +56,6 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const finished = sessions.filter((s) => s.finishedAt && roundOf(s) === round && planOf(s) === pos.plan);
   const anyFinished = sessions.some((s) => s.finishedAt);
   const cloud = useLiveQuery(() => getCloud(), []);
-  const checkins = useLiveQuery(() => getCheckIns(), []);
-  const body = useLiveQuery(() => db.body.toArray(), []);
-  const [ciOpen, setCiOpen] = useState(false);
   const [tools, setTools] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [peek, setPeek] = useState<number | null>(null);
@@ -81,7 +76,6 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
   const seen = useLiveQuery(() => getReviewSeen(), []);
   const rvWeek = defaultReviewWeek();
   const rvDue = seen !== undefined && seen < rvWeek && rvWeek < weekStart(Date.now()) && anyFinished && !active;
-  const ciDue = !!checkins && !!body && !active && isDue(checkins, body);
   const lastSafe = Math.max(settings.lastBackupAt ?? 0, cloud?.lastAt ?? 0);
   const backupDue = anyFinished && (!lastSafe || Date.now() - lastSafe > 7 * 864e5);
   const lastDone = (w: number, i: number) =>
@@ -204,13 +198,6 @@ export function Home({ sessions, active, settings, persisted, onStart, onResume,
         </button>
       )}
       <ReviewSheet open={review} onClose={() => setReview(false)} sessions={sessions} settings={settings} />
-      {ciDue && (
-        <button className="banner slim checkin" style={{ width: '100%', textAlign: 'left' }} onClick={() => setCiOpen(true)}>
-          <Icon name="scale" />
-          <div><b>Weekly check-in is due.</b> Two minutes.</div>
-        </button>
-      )}
-      <CheckInSheet open={ciOpen} onClose={() => setCiOpen(false)} sessions={sessions} settings={settings} />
       {backupDue && (
         <button className="banner slim warn" style={{ width: '100%', textAlign: 'left' }} onClick={() => void exportBackup()}>
           <Icon name="cloud" />
