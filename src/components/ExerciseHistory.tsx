@@ -80,7 +80,7 @@ function Chart({ points, prIds }: { points: HistPoint[]; prIds: Set<number> }) {
   );
 }
 
-export function PlateauCard({ p, onSwap }: { p: Plateau; onSwap?: (name: string) => void }) {
+export function PlateauCard({ p, onSwap, fix, onUndo }: { p: Plateau; onSwap?: (name: string) => void; fix?: { weight: number; kind: 'deload' | 'push' } | null; onUndo?: () => void }) {
   return (
     <div className={`plateau ${p.kind}`}>
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
@@ -89,6 +89,12 @@ export function PlateauCard({ p, onSwap }: { p: Plateau; onSwap?: (name: string)
       </div>
       <p>{p.advice}</p>
       <div className="faint" style={{ fontSize: 12 }}>Best still {setText(p.best)} from {fmtDate(p.since)}.</div>
+      {fix && (
+        <div className="stallfix">
+          <span><Icon name="check" size={13} /> {fix.kind === 'deload' ? <>Set to <b>{fix.weight} lb</b> for today's reset</> : <>Set to <b>{fix.weight} lb</b>. Push every set</>}</span>
+          {onUndo && <button className="linkbtn" onClick={onUndo}>Use my usual</button>}
+        </div>
+      )}
       {onSwap && p.kind === 'swap' && p.alt && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => onSwap(p.alt!)}>Use {p.alt} today</button>}
     </div>
   );

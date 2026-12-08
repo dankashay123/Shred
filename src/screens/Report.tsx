@@ -3,7 +3,8 @@ import { AB_PER_WEEK, AB_TOTAL } from '../data/abs';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Session } from '../lib/db';
-import { buildReport, type Report as R } from '../lib/report';
+import { buildReport, mainGains, type Report as R } from '../lib/report';
+import { capacity } from '../lib/logic';
 import { H, W, shareImage, spaced } from '../lib/shareCard';
 import { paintHorizon } from '../lib/prshare';
 import { prEvents } from '../lib/prwall';
@@ -90,6 +91,10 @@ export function Report({ round, sessions, current, onClose }: { round: number; s
                   </div>
                 ))}
                 <p className="faint" style={{ fontSize: 12, margin: '10px 0 0' }}>Estimated max from your first vs your latest session of each lift, counting reps left in the tank.</p>
+                <button className="btn sm ghost" style={{ marginTop: 12 }} disabled={busy} onClick={async () => {
+                  setBusy(true);
+                  try { await shareImage(await drawStrength(r), `shred-round-${r.round}-strength.png`); } finally { setBusy(false); }
+                }}><Icon name="share" size={15} /> Share before → after card</button>
               </div>
             ) : <p className="muted" style={{ fontSize: 13.5 }}>Do a lift in two or more sessions to see your strength change.</p>}
 
@@ -244,4 +249,48 @@ export async function drawReport(r: R, withPhotos: boolean, prs = 0): Promise<Bl
   ctx.textAlign = 'center'; ctx.fillStyle = '#4f4c60'; ctx.font = '500 18px "JetBrains Mono"';
   spacedC(ctx, '6-WEEK SHORTCUT TO SHRED', cx, H - 44, 5);
   return new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
+}
+
+/** Before → after estimated maxes for the main lifts of a round, as a 4:5 image. */
+export async function drawStrength(r: R): Promise<Blob> {
+  await Promise.all(['600 60px Unbounded', '200 100px Unbounded', '500 24px "JetBrains Mono"'].map((f) => document.fonts.load(f).catch(() => null)));
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const pad = 72, ink = '#ecebf3', mute = '#8b889e', hi = '#d4c8ff', green = '#8ef0b5', dim = '#4f4c60';
+  paintHorizon(ctx, W / 2, 170, 62, r.start + 7);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = mute; ctx.font = '500 22px "JetBrains Mono"';
+  spacedC(ctx, `${r.custom ? 'OWN PROGRAM' : 'ROUND'} ${r.round} · ${r.days} DAYS`, W / 2, 312, 5);
+  ctx.fillStyle = hi; ctx.font = '600 76px Unbounded'; ctx.shadowColor = 'rgba(167,139,250,0.9)'; ctx.shadowBlur = 32;
+  ctx.fillText('STRONGER.', W / 2, 406); ctx.shadowBlur = 0;
+
+  const rows = mainGains(r.gains, 5);
+  const top = 486, rowH = Math.min(148, (H - 140 - top) / Math.max(1, rows.length));
+  rows.forEach((g, i) => {
+    const y = top + i * rowH;
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(W - pad, y); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.fillStyle = mute; ctx.font = '500 20px "JetBrains Mono"';
+    spaced(ctx, (g.name.length > 34 ? g.name.slice(0, 33) + '…' : g.name).toUpperCase(), pad, y + 42, 3);
+    const a = Math.round(capacity(g.from)), b = Math.round(capacity(g.to));
+    ctx.font = '200 64px Unbounded'; ctx.fillStyle = dim;
+    const aw = ctx.measureText(String(a)).width;
+    ctx.fillText(String(a), pad, y + 112);
+    ctx.font = '500 34px "JetBrains Mono"'; ctx.fillStyle = mute; ctx.fillText('→', pad + aw + 20, y + 104);
+    ctx.font = '600 64px Unbounded'; ctx.fillStyle = ink;
+    const bx = pad + aw + 76; ctx.fillText(String(b), bx, y + 112);
+    const bw = ctx.measureText(String(b)).width;
+    ctx.font = '500 20px "JetBrains Mono"'; ctx.fillStyle = mute; spaced(ctx, 'LB', bx + bw + 14, y + 110, 3);
+    ctx.textAlign = 'right'; ctx.font = '600 40px Unbounded';
+    ctx.fillStyle = g.pct > 0.5 ? green : g.pct < -0.5 ? '#ff8a8a' : mute;
+    ctx.fillText(`${g.pct > 0.5 ? '+' : g.pct < -0.5 ? '−' : '±'}${Math.abs(Math.round(g.pct))}%`, W - pad, y + 108);
+  });
+  if (!rows.length) { ctx.textAlign = 'center'; ctx.fillStyle = mute; ctx.font = '500 26px "JetBrains Mono"'; ctx.fillText('Log a lift twice to see it here', W / 2, 640); }
+
+  ctx.textAlign = 'center'; ctx.fillStyle = mute; ctx.font = '500 17px "JetBrains Mono"';
+  spacedC(ctx, 'ESTIMATED 1-REP MAX · FIRST → LATEST SESSION', W / 2, H - 92, 3);
+  ctx.fillStyle = dim; ctx.font = '500 18px "JetBrains Mono"';
+  spacedC(ctx, '6-WEEK SHORTCUT TO SHRED', W / 2, H - 44, 5);
+  return new Promise<Blob>((res) => c.toBlob((bl) => res(bl!), 'image/png'));
 }

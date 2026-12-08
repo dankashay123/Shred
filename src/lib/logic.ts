@@ -33,13 +33,14 @@ export function suggestWeight(
   // Most recent session that has a weighted set for this exercise. A deload session is
   // only used when there's nothing else: it was light on purpose.
   const setsOf = (s: Session) => s.sets.filter((x) => isExercise(x, exerciseId) && x.weight > 0 && x.reps > 0);
-  const from = sessions.find((s) => !s.deload && setsOf(s).length) ?? sessions.find((s) => setsOf(s).length);
+  const light = (s: Session) => s.deload || !!s.lightLifts?.includes(exerciseId);
+  const from = sessions.find((s) => !light(s) && setsOf(s).length) ?? sessions.find((s) => setsOf(s).length);
   if (!from) return null;
   const sets = setsOf(from);
   const best = sets.reduce((a, b) => (capacity(b) > capacity(a) ? b : a));
   const target = Math.round((range[0] + range[1]) / 2);
   const weight = Math.max(5, roundTo(capacity(best) / (1 + target / 30)));
-  if (from.deload) return { weight, basis: best };
+  if (light(from)) return { weight, basis: best };
   // Too light last time, so go up a step on top: two sets with 3+ reps left, or
   // 2+ left even on the last set (when you're most tired).
   const lastSet = sets.reduce((a, b) => (b.set > a.set || (b.set === a.set && b.at > a.at) ? b : a));
