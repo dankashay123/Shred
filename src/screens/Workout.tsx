@@ -11,7 +11,7 @@ import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/p
 import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, capacity, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
 import { cue, haptic, keepAwake, unlockAudio } from '../lib/feedback';
-import { clearRestNotice, endsAtText, showRestNotice } from '../lib/restnotice';
+const endsAtText = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 import { bucketOf } from '../lib/prwall';
 import { bucketLabel } from '../lib/stats';
 import { Icon } from '../components/Icon';
@@ -176,18 +176,6 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const finishing = useRef<number | null>(null);
   const [pr, setPr] = useState<{ at: number; text: string } | null>(null);
   const [restFlash, setRestFlash] = useState(0);
-  // Lock screen: when the app goes to the background mid-rest, post when the rest ends.
-  const restInfo = useRef<{ endsAt: number; body: string } | null>(null);
-  useEffect(() => {
-    const on = () => {
-      const r = restInfo.current;
-      if (document.visibilityState === 'hidden' && r && settings.restNotice) showRestNotice(r.endsAt, r.body);
-      else void clearRestNotice();
-    };
-    document.addEventListener('visibilitychange', on);
-    window.addEventListener('pagehide', on);
-    return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('pagehide', on); void clearRestNotice(); };
-  }, [settings.restNotice]);
   useEffect(() => { if (!pr) return; const h = setTimeout(() => setPr(null), 2200); return () => clearTimeout(h); }, [pr]);
   useEffect(() => { if (!restFlash) return; const h = setTimeout(() => setRestFlash(0), 1200); return () => clearTimeout(h); }, [restFlash]);
 
@@ -204,7 +192,6 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
       lastCue.current = null;
       if (settings.sound) cue.go();
       if (remaining > -2) setRestFlash(Date.now());
-      void clearRestNotice();
       // Came back after the rest ran out (the phone pauses the app in the background): say how long ago.
       if (t.kind === 'rest' && remaining < -5) setLate({ by: Math.round(-remaining), at: Date.now() });
       void endTimer();
@@ -416,7 +403,6 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   // ---------- rest bar (sits above the Log set button) ----------
   const restT = session.timer ?? null; // the pause timer returned above; older saved timers show as rest too
   let restBar: JSX.Element | null = null;
-  restInfo.current = null;
   if (restT) {
     const t = restT;
     const last = session.sets[session.sets.length - 1];
@@ -431,7 +417,6 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     const showSame = last && isExercise(last, perfKey) && (weight !== last.weight || reps !== last.reps);
     const own = key ? settings.restByLift[key] : undefined;
     const left = Math.max(0, remaining);
-    restInfo.current = { endsAt: t.endsAt, body: `Next: ${perfName} · set ${Math.min(setNum, ex.sets)} of ${ex.sets}${weight ? ` · load ${weight} lb × ${reps}` : ` · ${reps} reps`}` };
     restBar = (
       <div className={`restbar ${left <= 3.5 ? 'ending' : ''}`}>
         <div className="fill" style={{ width: `${(1 - left / t.total) * 100}%` }} />

@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { db, saveSettings, type Settings } from '../lib/db';
 import { exportBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { exportCsv } from '../lib/csv';
-import { askNotice, noticeAllowed, testNotice } from '../lib/restnotice';
 import { Icon } from '../components/Icon';
 import { CloudCard } from '../components/CloudCard';
 import { PhotoLockCard } from '../components/PhotoLock';
@@ -51,7 +50,6 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
         </div>
         <button className={`toggle ${settings.sound ? 'on' : ''}`} aria-label="Timer sounds" onClick={() => saveSettings({ sound: !settings.sound })} />
       </div>
-      <LockScreenCard on={!!settings.restNotice} />
 
       <div className="h2">Your data</div>
       <CloudCard />
@@ -131,33 +129,3 @@ export function SettingsScreen({ settings, persisted, sessionCount }: { settings
   );
 }
 
-/** Rest end time and next set on the lock screen, via a notification when you lock mid-rest. */
-function LockScreenCard({ on }: { on: boolean }) {
-  const [note, setNote] = useState<string | null>(null);
-  const live = on && noticeAllowed();
-  const toggle = async () => {
-    if (live) { await saveSettings({ restNotice: false }); setNote(null); return; }
-    const p = await askNotice();
-    if (p === 'granted') { await saveSettings({ restNotice: true }); setNote('On. Lock your phone during a rest to see it.'); }
-    else if (p === 'unsupported') setNote('Add Shred to your Home Screen first (Share › Add to Home Screen), then open it from there. iPhone only allows this for installed apps.');
-    else setNote('Notifications are off for Shred. Turn them on in iPhone Settings › Notifications › Shred, then try again.');
-  };
-  return (
-    <div className="card stack">
-      <div className="spread">
-        <div>
-          <div style={{ fontWeight: 600 }}>Rest time on lock screen</div>
-          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Lock your phone mid-rest and a notice shows when it ends and what to load next, e.g. "Rest ends at 4:32 · load 185 lb × 9"</div>
-        </div>
-        <button className={`toggle ${live ? 'on' : ''}`} aria-label="Rest time on lock screen" onClick={() => void toggle()} />
-      </div>
-      {live && (
-        <button className="btn sm ghost" onClick={async () => {
-          const r = await testNotice();
-          setNote(r === 'sent' ? 'Sent. Lock your phone now: if it isn\'t on the lock screen, open iPhone Settings › Notifications › Shred and turn on Lock Screen and Banners.' : r === 'blocked' ? 'Notifications are off for Shred in iPhone Settings › Notifications.' : 'This phone can\'t show notifications from Shred. Open it from the Home Screen icon.');
-        }}>Send a test notification</button>
-      )}
-      {note && <div className="muted" style={{ fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
-    </div>
-  );
-}
