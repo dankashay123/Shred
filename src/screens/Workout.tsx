@@ -181,7 +181,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   useEffect(() => {
     const on = () => {
       const r = restInfo.current;
-      if (document.visibilityState === 'hidden' && r && settings.restNotice) void showRestNotice(r.endsAt, r.body);
+      if (document.visibilityState === 'hidden' && r && settings.restNotice) showRestNotice(r.endsAt, r.body);
       else void clearRestNotice();
     };
     document.addEventListener('visibilitychange', on);
@@ -431,7 +431,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     const showSame = last && isExercise(last, perfKey) && (weight !== last.weight || reps !== last.reps);
     const own = key ? settings.restByLift[key] : undefined;
     const left = Math.max(0, remaining);
-    restInfo.current = { endsAt: t.endsAt, body: `Next: ${perfName}, set ${Math.min(setNum, ex.sets)} of ${ex.sets}${weight ? ` · ${weight} lb` : ''}` };
+    restInfo.current = { endsAt: t.endsAt, body: `Next: ${perfName} · set ${Math.min(setNum, ex.sets)} of ${ex.sets}${weight ? ` · load ${weight} lb × ${reps}` : ` · ${reps} reps`}` };
     restBar = (
       <div className={`restbar ${left <= 3.5 ? 'ending' : ''}`}>
         <div className="fill" style={{ width: `${(1 - left / t.total) * 100}%` }} />
