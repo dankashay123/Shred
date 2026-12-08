@@ -40,6 +40,7 @@ export interface Session {
   readiness?: import('./readiness').Readiness | 'skip'; // pre-workout check
   easy?: boolean; // lighter day (from the readiness check, or chosen)
   deload?: boolean; // done during a deload week: lighter, fewer sets, not used for suggestions
+  lightLifts?: string[]; // lifts done lighter on purpose to break a stall (not used for suggestions)
   plan?: 'custom'; // done as part of your own program. Missing = the 6-week plan.
 }
 

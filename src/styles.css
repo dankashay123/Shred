@@ -1488,3 +1488,10 @@ body::after {
 .mr-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .mr-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
 .mr-pct { font-size: 14px; color: var(--accent); min-width: 44px; text-align: right; }
+
+/* log button target + stall fix */
+.logbtn { flex-direction: column; gap: 2px; }
+.logbtn small { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; text-transform: none; opacity: .65; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.logbtn small.lb-win { opacity: 1; color: #1f7a4a; }
+.stallfix { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.stallfix span { display: inline-flex; align-items: center; gap: 6px; }

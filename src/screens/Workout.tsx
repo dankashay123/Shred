@@ -6,7 +6,7 @@ import { paceOf, usualMinutes } from '../lib/pace';
 import { fmtDur, rushed, setSeconds, tutTarget } from '../lib/weekcheck';
 import { restBefore } from '../lib/rest-trend';
 import { LIGHTER, READY_ROWS, deloadSets, isDeloadWeek, isRoughDay, type Level, type Readiness } from '../lib/readiness';
-import { restFor, restWhy } from '../lib/rest';
+import { restAfter, restFor, restWhy } from '../lib/rest';
 import { labelFor, planOf, renameEverywhere, weekOf, workoutFor } from '../lib/plan';
 import { db, roundOf, saveSettings, type Session, type SetLog, type Settings, type Stage } from '../lib/db';
 import { beatTarget, beats, capacity, fmtRange, formatClock, isExercise, nextSetAdvice, suggestWeight } from '../lib/logic';
@@ -90,7 +90,12 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   // What you're actually doing (a swap changes it) decides history, equipment and plate math.
   const perfName = nameOf(ex);
   const perfKey = slug(perfName) || ex.id;
-  const plateau = useMemo(() => plateauOf(exerciseHistory(history, perfKey), ex.id), [history, perfKey, ex.id]);
+  const plateau = useMemo(() => {
+    // Already did the lighter "reset" session last time? Give it a chance to work.
+    const lastWith = history.filter((s) => s.id !== id && !s.skipped && s.sets.some((x) => isExercise(x, perfKey))).sort((a, b) => b.startedAt - a.startedAt)[0];
+    if (lastWith?.lightLifts?.includes(perfKey)) return null;
+    return plateauOf(exerciseHistory(history, perfKey), ex.id);
+  }, [history, perfKey, ex.id, id]);
   const swapped = !!session.swaps[ex.id];
   const gear = GYM;
   const bar = BAR;
@@ -127,6 +132,16 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   const beat = lighten < 1 ? null : beatRaw && beatRaw.weight !== beatRaw.last.weight ? { ...beatRaw, weight: Math.max(snap(beatRaw.weight), beatRaw.last.weight + step) } : beatRaw;
   const lastLogged = [...logged].reverse().find((x) => isExercise(x, perfKey));
   const advice = lastLogged && lastLogged === logged[logged.length - 1] ? nextSetAdvice(lastLogged, ex.reps, snap, step) : null;
+  // Stall breaker: when stuck, start from the fix (a lighter reset session, or a push up) automatically.
+  const [fixOff, setFixOff] = useState<string | null>(null);
+  const stallFix = useMemo(() => {
+    if (!plateau || swapped || lighten < 1 || fixOff === perfKey || logged.some((x) => isExercise(x, perfKey))) return null;
+    if (plateau.kind === 'deload' && plateau.lighter) return { kind: 'deload' as const, weight: snap(plateau.lighter) };
+    if (plateau.kind === 'push') return { kind: 'push' as const, weight: Math.max(suggestion?.weight ?? 0, snap(plateau.best.weight + step)) };
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plateau, swapped, lighten, fixOff, perfKey, suggestion?.weight, step]);
+  const resetLift = useRef<{ key: string; weight: number } | null>(null);
   const midReps = Math.round((ex.reps[0] + ex.reps[1]) / 2);
   const [weight, setWeight] = useState(0);
   const [reps, setReps] = useState(midReps);
@@ -142,7 +157,8 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
     }
     const last = [...logged].reverse().find((x) => isExercise(x, perfKey));
     const adv = last ? nextSetAdvice(last, ex.reps, snap, step) : null;
-    setWeight(adv?.weight ?? last?.weight ?? suggestion?.weight ?? swapEstimate ?? 0);
+    setWeight(adv?.weight ?? last?.weight ?? stallFix?.weight ?? suggestion?.weight ?? swapEstimate ?? 0);
+    resetLift.current = stallFix?.kind === 'deload' ? { key: perfKey, weight: stallFix.weight } : resetLift.current;
     setReps(easy ? ex.reps[0] : midReps);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ex.id, setNum, perfKey, lighten]);
@@ -203,9 +219,11 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
   }
 
   const startRest = (sets: SetLog[], cursor: number) => {
-    const r = restFor(perfName, perfKey, ex.reps, settings);
+    const base = restFor(perfName, perfKey, ex.reps, settings);
+    const last = sets[sets.length - 1];
+    const r = restAfter(base, last?.stages?.length ? undefined : last?.rir, settings.smartRest);
     setLate(null);
-    return update({ sets, cursor, drop: null, setStartedAt: undefined, timer: { kind: 'rest', endsAt: Date.now() + r.seconds * 1000, total: r.seconds, label: perfName, key: perfKey, why: restWhy[r.kind] } });
+    return update({ sets, cursor, drop: null, setStartedAt: undefined, timer: { kind: 'rest', endsAt: Date.now() + r.seconds * 1000, total: r.seconds, label: perfName, key: perfKey, why: restWhy[base.kind] + r.note } });
   };
 
   // ---------- logging ----------
@@ -249,6 +267,8 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
         : rangeBest && (w > rangeBest.weight || (w === rangeBest.weight && r > rangeBest.reps)) ? `${bucketLabel(b)} rep best · ${w} × ${r}` : null;
       if (label) { setPr({ at: Date.now(), text: label }); setTimeout(() => haptic(), 140); }
     }
+    const rl = resetLift.current;
+    if (rl && rl.key === perfKey && w > 0 && w <= rl.weight && !session.lightLifts?.includes(perfKey)) await update({ lightLifts: [...(session.lightLifts ?? []), perfKey] });
     await commit({ exerciseId: ex.id, name: nameOf(ex), set: setNum, weight: w, reps: r, at: Date.now(), ...(rir != null ? { rir } : {}) });
   }
 
@@ -515,7 +535,7 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
               <span>{advice.why} → <b>{advice.weight} lb</b> for set {setNum}</span>
             </div>
           )}
-          {!exDone && beat && !suggestion?.planned && !dropHere && (
+          {!exDone && beat && !suggestion?.planned && !dropHere && stallFix?.kind !== 'deload' && (
             <div className="beat">
               <span className="eyebrow">Beat last time</span>
               <span>
@@ -528,6 +548,9 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
             <PlateauCard p={plateau} onSwap={(name) => {
               const o = swapInfo?.options.find((x) => x.name === name);
               setSwapName(''); setAltOpen(o?.id ?? null); setSheet('swap');
+            }} fix={stallFix ? { weight: stallFix.weight, kind: stallFix.kind } : null} onUndo={() => {
+              setFixOff(perfKey); resetLift.current = null;
+              setWeight(suggestion?.weight ?? weight);
             }} />
           )}
           <div className="hint">
@@ -648,8 +671,13 @@ export function Workout({ session, history: allHistory, settings, onMinimize, on
         ) : exDone ? (
           <button className="btn big ghost" onClick={() => setSheet('list')}>Choose exercise</button>
         ) : (
-          <button className={`btn big ${dropHere ? 'drop' : ''}`} onClick={logSet}>
-            {dropHere ? 'Log · start dropset' : 'Log set'}
+          <button className={`btn big logbtn ${dropHere ? 'drop' : ''}`} onClick={logSet}>
+            <span>{dropHere ? 'Log · start dropset' : 'Log set'}</span>
+            {!dropHere && beat && weight > 0 && stallFix?.kind !== 'deload' && (
+              beats({ weight, reps }, beat.last)
+                ? <small className="lb-win"><Icon name="check" size={12} /> beats {fmtSet(beat.last)}</small>
+                : <small>to beat: {fmtSet(beat)}</small>
+            )}
           </button>
         )}
       </div>

@@ -102,3 +102,15 @@ export function buildReport(round: number, sessions: Session[], body: BodyEntry[
     compared: gains.length,
   };
 }
+
+const MAIN = [/^bench press/i, /^squat|back squat/i, /deadlift/i, /shoulder press|overhead press/i, /row/i, /pull-?up|pulldown/i, /dip/i];
+/**
+ * The lifts for the before → after strength card: the big compounds first (in that
+ * order), then your biggest other gains, up to `n`.
+ */
+export function mainGains(gains: Gain[], n = 5): Gain[] {
+  const out: Gain[] = [];
+  for (const re of MAIN) { const g = gains.find((x) => re.test(x.name) && !out.includes(x)); if (g) out.push(g); if (out.length >= n) return out; }
+  for (const g of gains) { if (out.length >= n) break; if (!out.includes(g)) out.push(g); }
+  return out;
+}

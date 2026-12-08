@@ -17,6 +17,18 @@ export function restFor(name: string, slugKey: string, reps: [number, number], s
   return { seconds: base, kind: 'compound' };
 }
 
+/**
+ * Rest tuned by how hard the set was: a set to failure gets 30s more, an easy one
+ * (3+ reps left) 30s less. Never under 45s. Only with smart rest on, and not when
+ * you've set your own rest for the lift.
+ */
+export function restAfter(base: { seconds: number; kind: RestKind }, rir: number | undefined, smart: boolean): { seconds: number; note: string } {
+  if (!smart || base.kind === 'yours' || rir == null) return { seconds: base.seconds, note: '' };
+  if (rir === 0) return { seconds: base.seconds + 30, note: ' · failure +30s' };
+  if (rir >= 3) { const s = Math.max(45, base.seconds - 30); return { seconds: s, note: s < base.seconds ? ` · easy −${base.seconds - s}s` : '' }; }
+  return { seconds: base.seconds, note: '' };
+}
+
 export const restWhy: Record<RestKind, string> = {
   yours: 'your rest for this lift',
   heavy: 'heavy lift',

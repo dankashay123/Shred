@@ -596,3 +596,27 @@ describe('auto-bump and monthly recap', () => {
     expect(defaultMonth([], new Date(2026, 11, 3).getTime())).toBe(new Date(2026, 11, 1).getTime());
   });
 });
+
+import { restAfter } from './rest';
+import { mainGains } from './report';
+describe('effort rest, reset sessions, main lifts', () => {
+  it('rests longer after failure, shorter after an easy set', () => {
+    const b = { seconds: 120, kind: 'compound' as const };
+    expect(restAfter(b, 0, true).seconds).toBe(150);
+    expect(restAfter(b, 3, true).seconds).toBe(90);
+    expect(restAfter(b, 1, true).seconds).toBe(120);
+    expect(restAfter({ seconds: 60, kind: 'isolation' }, 3, true).seconds).toBe(45);
+    expect(restAfter({ seconds: 90, kind: 'yours' }, 0, true).seconds).toBe(90);
+    expect(restAfter(b, 0, false).seconds).toBe(120);
+  });
+  it('skips a reset session when suggesting weight', () => {
+    const t = Date.now() - 3 * 864e5;
+    const mk = (id: number, at: number, w: number, extra: Partial<Session> = {}): Session => ({ id, week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null, ...extra, sets: [{ exerciseId: 'bench-press', name: 'Bench Press', set: 1, weight: w, reps: 10, rir: 0, at }] });
+    const s = suggestWeight([mk(1, t, 185), mk(2, t + 864e5, 165, { lightLifts: ['bench-press'] })], 'bench-press', [9, 11])!;
+    expect(s.basis.weight).toBe(185);
+  });
+  it('puts the big lifts first', () => {
+    const g = (name: string, pct: number) => ({ id: name, name, pct, from: { weight: 100, reps: 5 }, to: { weight: 110, reps: 5 } }) as never;
+    expect(mainGains([g('Barbell Curl', 30), g('Deadlift', 5), g('Bench Press', 8)], 3).map((x: { name: string }) => x.name)).toEqual(['Bench Press', 'Deadlift', 'Barbell Curl']);
+  });
+});
