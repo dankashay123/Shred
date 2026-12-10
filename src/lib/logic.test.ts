@@ -23,12 +23,12 @@ describe('program data', () => {
     expect([1, 2, 3].map((w) => getWorkout(w, 4).exercises[0].reps)).toEqual([[12, 15], [16, 20], [21, 30]]);
   });
   it('keeps the per-exercise exceptions from the PDF', () => {
-    const w3 = getWorkout(3, 2).exercises;
+    const w3 = getWorkout(3, 3).exercises;
     expect(w3.find((e) => e.name === 'Walking Lunge')!.reps).toEqual([4, 5]);
     expect(w3.find((e) => e.name === 'Standing Calf Raise')!.reps).toEqual([5, 6]);
     expect(getWorkout(2, 1).exercises.find((e) => e.name === 'Cable Crunch')!.reps).toEqual([7, 8]);
     expect(getWorkout(6, 1).exercises.find((e) => e.name === 'Hanging Leg Raise')!.reps).toEqual([4, 5]);
-    expect(getWorkout(5, 3).exercises.every((e) => e.reps[0] === 6)).toBe(true);
+    expect(getWorkout(5, 2).exercises.every((e) => e.reps[0] === 6)).toBe(true);
   });
   it('has unique exercise ids within each workout', () => {
     PROGRAM.flatMap((w) => w.workouts).forEach((wo) => {
@@ -505,11 +505,11 @@ describe('weekly muscle check and set timer', () => {
     const at = now - 864e5;
     const s = [{ week: 1, workout: 1, startedAt: at, finishedAt: at + 1, swaps: {}, cursor: 0, timer: null, drop: null,
       sets: Array.from({ length: 12 }, (_, i) => ({ exerciseId: 'bench-press', name: 'Bench Press', set: i + 1, weight: 135, reps: 8, at })) }];
-    const r = weekCheck(s, [w[2]], ['chest', 'back'], now);
+    const r = weekCheck(s, [w[1]], ['chest', 'back'], now);
     expect(r.show).toBe(true);
     expect(r.low.map((x) => x.group)).toEqual(['back']);
-    expect(r.low[0].fix!.index).toBe(3);
-    expect(workoutVolume(w[2]).back).toBeGreaterThanOrEqual(10);
+    expect(r.low[0].fix!.index).toBe(2);
+    expect(workoutVolume(w[1]).back).toBeGreaterThanOrEqual(10);
   });
   it('times sets within sane bounds', () => {
     expect(setSeconds(undefined, 5000)).toBeUndefined();
@@ -618,5 +618,14 @@ describe('effort rest, reset sessions, main lifts', () => {
   it('puts the big lifts first', () => {
     const g = (name: string, pct: number) => ({ id: name, name, pct, from: { weight: 100, reps: 5 }, to: { weight: 110, reps: 5 } }) as never;
     expect(mainGains([g('Barbell Curl', 30), g('Deadlift', 5), g('Bench Press', 8)], 3).map((x: { name: string }) => x.name)).toEqual(['Bench Press', 'Deadlift', 'Barbell Curl']);
+  });
+});
+
+describe('day order', () => {
+  it('runs chest/tri → back/bi → legs/shoulders', () => {
+    expect(PROGRAM[0].workouts.map((w) => w.title)).toEqual(['Chest · Triceps', 'Back · Traps · Biceps', 'Shoulders · Legs · Calves', 'Chest · Triceps', 'Back · Traps · Biceps', 'Shoulders · Legs · Calves']);
+    expect(PROGRAM[0].workouts.map((w) => w.focus)).toEqual(['Multi-joint', 'Multi-joint', 'Multi-joint', 'Single-joint', 'Single-joint', 'Single-joint']);
+    expect(getWorkout(1, 2).exercises[0].name).toBe('Barbell Bent-Over Row');
+    expect(getWorkout(1, 3).exercises[0].name).toBe('Barbell Shoulder Press');
   });
 });
