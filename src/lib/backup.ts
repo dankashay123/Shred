@@ -1,3 +1,4 @@
+import { migrateDayOrder } from './reorder';
 import { db, saveSettings, type BodyEntry, type KV, type Photo, type Session } from './db';
 
 /** kv rows that stay on this phone only (the cloud token) and never go into a backup. */
@@ -86,4 +87,6 @@ export async function restoreBackup(data: BackupFile, extraPhotos: Photo[] = [])
     await db.body.bulkPut(data.body ?? []);
     await db.photos.bulkPut(photos);
   });
+  // An older backup still has the old day order.
+  await migrateDayOrder();
 }

@@ -36,18 +36,22 @@ const ex = ([name, sets, reps, note]: Row): Exercise => {
 
 const TITLES = [
   'Chest · Triceps',
-  'Shoulders · Legs · Calves',
   'Back · Traps · Biceps',
+  'Shoulders · Legs · Calves',
   'Chest · Triceps',
-  'Shoulders · Legs · Calves',
   'Back · Traps · Biceps',
+  'Shoulders · Legs · Calves',
 ];
+
+// Your order: chest/tri → back/bi → legs/shoulders. The rows below are written in the
+// PDF's order (chest, legs, back), so they're shuffled into yours here.
+const ORDER = [0, 2, 1, 3, 5, 4];
 
 const build = (week: number, rows: Row[][]): Week => ({
   week,
   phase: week <= 3 ? 1 : 2,
   dropset: week >= 4,
-  workouts: rows.map((r, i) => ({
+  workouts: ORDER.map((o) => rows[o]).map((r, i) => ({
     index: i + 1,
     title: TITLES[i],
     focus: i < 3 ? 'Multi-joint' : 'Single-joint',

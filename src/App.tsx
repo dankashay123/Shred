@@ -15,6 +15,7 @@ import { Summary } from './screens/Summary';
 import { AbWorkout } from './screens/AbWorkout';
 import { abPosition, saveAb, useAbs, type AbSession } from './lib/abs';
 import { Report } from './screens/Report';
+import { migrateDayOrder } from './lib/reorder';
 
 export type Tab = 'home' | 'program' | 'progress' | 'settings';
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -47,6 +48,9 @@ export default function App() {
   useEffect(() => {
     void requestPersistence().then(setPersisted);
   }, []);
+  // Move logged workouts to the new day order once, before anything reads them.
+  const [migrated, setMigrated] = useState(false);
+  useEffect(() => { void migrateDayOrder().catch(() => {}).finally(() => setMigrated(true)); }, []);
 
   // Auto cloud backup: whenever finished workouts or body data change (debounced),
   // and when the app comes back to the foreground.
@@ -66,7 +70,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  if (!sessions || !settings || plan === undefined || !abs) return null;
+  if (!migrated || !sessions || !settings || plan === undefined || !abs) return null;
   setPlanState(plan);
 
   const active = sessions.find((s) => !s.finishedAt);
